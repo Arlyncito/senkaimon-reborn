@@ -1,0 +1,24 @@
+{% extends "store/admin_base.html" %}
+{% block title %}Inventario · SENKAIMON{% endblock %}
+{% block admin_content %}
+<div class="admin-welcome"><div><span class="eyebrow">EXISTENCIAS Y ALERTAS</span><h1>Inventario</h1><p>El stock solo cambia mediante movimientos registrados. Las solicitudes pendientes no reservan existencias.</p></div><div class="hero-actions"><a class="button button-quiet" href="{% url 'store_admin:inventory_movements' %}">Historial de movimientos →</a><a class="button button-quiet" href="?{% if export_query %}{{ export_query }}&{% endif %}export=csv">Descargar CSV</a></div></div>
+<div class="stat-grid inventory-stat-grid">
+  <article class="inventory-stat-out"><span>Agotados</span><b>{{ counts.out }}</b><small>Requieren reposición</small></article>
+  <article class="inventory-stat-low"><span>Stock bajo</span><b>{{ counts.low }}</b><small>En o por debajo del mínimo</small></article>
+  <article><span>Disponibles</span><b>{{ counts.available }}</b><small>Por encima del mínimo</small></article>
+  <article><span>Por encargo</span><b>{{ counts.on_order }}</b><small>No descuenta stock</small></article>
+  <article><span>Sin control</span><b>{{ counts.no_control }}</b><small>Servicios o catálogo no inventariable</small></article>
+</div>
+<section class="admin-specification-section"><h2>Registrar movimiento</h2><p>La cantidad se valida en el servidor; cada entrada, salida o ajuste queda en el historial inmutable.</p><form method="post" class="inventory-movement-form">{% csrf_token %}{% for field in movement_form %}<label class="admin-field">{{ field.label }}{{ field }}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</label>{% endfor %}<button class="button button-green">Registrar movimiento</button></form></section>
+<form class="admin-search inventory-filters" method="get">
+  <input name="q" value="{{ search }}" placeholder="Nombre o SKU">
+  <select name="departamento"><option value="">Todos los departamentos</option>{% for department in departments %}<option value="{{ department.code }}" {% if selected_department == department.code %}selected{% endif %}>{{ department.name }}</option>{% endfor %}</select>
+  <select name="categoria"><option value="">Todas las categorías</option>{% for category in categories %}<option value="{{ category.pk }}" {% if selected_category == category.pk|stringformat:"s" %}selected{% endif %}>{{ category.department.name }} / {% if category.parent %}{{ category.parent.name }} / {% endif %}{{ category.name }}</option>{% endfor %}</select>
+  <select name="estado"><option value="">Todos los estados</option><option value="out" {% if selected_state == "out" %}selected{% endif %}>Agotado</option><option value="low" {% if selected_state == "low" %}selected{% endif %}>Stock bajo</option><option value="available" {% if selected_state == "available" %}selected{% endif %}>Disponible</option><option value="on_order" {% if selected_state == "on_order" %}selected{% endif %}>Por encargo</option><option value="no_control" {% if selected_state == "no_control" %}selected{% endif %}>Sin control</option></select>
+  <button class="button button-dark">Filtrar</button>
+</form>
+<div class="table-wrap"><table class="admin-table"><thead><tr><th>Producto / SKU</th><th>Departamento</th><th>Tipo</th><th>Existencias</th><th>Mínimo</th><th>Máximo</th><th>Estado</th><th>Actualizado</th></tr></thead><tbody>
+{% for product in products %}<tr><td><b>{{ product.name }}</b><small>{{ product.sku }}</small></td><td>{{ product.department.name }} · {{ product.category.name }}</td><td>{{ product.get_inventory_mode_display }}</td><td>{{ product.stock_quantity }}</td><td>{{ product.stock_minimum }}</td><td>{{ product.stock_maximum|default:"—" }}</td><td><span class="inventory-state inventory-state-{{ product.inventory_state|slugify }}">{{ product.inventory_state }}</span></td><td>{{ product.stock_updated_at|date:"d/m/Y H:i"|default:"—" }}</td></tr>{% empty %}<tr><td colspan="8" class="admin-empty">No hay productos que coincidan con estos filtros.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if page_obj.paginator.num_pages > 1 %}<nav class="catalog-pagination">{% if page_obj.has_previous %}<a href="?{% if export_query %}{{ export_query }}&{% endif %}page={{ page_obj.previous_page_number }}">← Anterior</a>{% endif %}<span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?{% if export_query %}{{ export_query }}&{% endif %}page={{ page_obj.next_page_number }}">Siguiente →</a>{% endif %}</nav>{% endif %}
+{% endblock %}

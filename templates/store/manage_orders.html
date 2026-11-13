@@ -1,0 +1,33 @@
+{% extends "store/admin_base.html" %}
+{% block title %}Pedidos · SENKAIMON{% endblock %}
+{% block admin_content %}
+<div class="admin-welcome"><div><span class="eyebrow">SEGUIMIENTO DE CLIENTES</span><h1>Pedidos</h1><p>Los pendientes son solicitudes, no ventas confirmadas. Confirma la disponibilidad antes de preparar.</p></div><a class="button button-quiet" href="{% url 'store_admin:inventory' %}">Ver inventario →</a></div>
+<div class="stat-grid order-stat-grid">
+  <article><span>Total en filtros</span><b>{{ counts.total }}</b><small>Solicitudes</small></article>
+  <article><span>Pendientes</span><b>{{ counts.pending }}</b><small>Sin confirmar</small></article>
+  <article><span>Confirmados</span><b>{{ counts.confirmed }}</b><small>En preparación o proceso</small></article>
+  <article><span>Completados</span><b>{{ counts.completed }}</b><small>No incluye pendientes</small></article>
+  <article><span>Cancelados</span><b>{{ counts.cancelled }}</b><small>No son ventas</small></article>
+</div>
+{% if filter_errors %}<div class="filter-error-list" role="alert">{% for error in filter_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+<form class="admin-search order-filters" method="get">
+  <input name="q" value="{{ search }}" placeholder="Pedido, cliente o contacto">
+  <select name="status"><option value="">Todos los estados</option>{% for value,label in status_choices %}<option value="{{ value }}" {% if value == selected_status %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  <select name="departamento"><option value="">Todos los departamentos</option>{% for item in departments %}<option value="{{ item.code }}" {% if item.code == selected_department %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select>
+  <label>Desde <input type="date" name="desde" value="{{ date_from }}"></label>
+  <label>Hasta <input type="date" name="hasta" value="{{ date_to }}"></label>
+  <label>Importe mínimo <input type="number" min="0" step="0.01" name="min_total" value="{{ minimum_total }}"></label>
+  <label>Importe máximo <input type="number" min="0" step="0.01" name="max_total" value="{{ maximum_total }}"></label>
+  <button class="button button-dark">Filtrar</button>
+  <button class="button button-quiet" name="export" value="csv">Descargar CSV</button>
+</form>
+<div class="order-list">{% for order in orders %}
+  <article class="order-admin-card">
+    <div class="order-card-heading"><div><a href="{% url 'store_admin:order_detail' order.pk %}"><b>{{ order.reference }}</b></a><small>{{ order.created_at|date:"d/m/Y H:i" }} · {{ order.customer|default:"Cliente sin nombre" }}</small><small>{{ order.contact_phone }}{% if order.contact_email %} · {{ order.contact_email }}{% endif %}</small>{% if order.contact_email or order.contact_phone %}<a class="order-customer-link" href="{% url 'store_admin:customer_detail' order.pk %}">Ver historial del contacto →</a>{% endif %}</div><div><span class="order-status order-status-{{ order.status }}">{{ order.get_status_display }}</span><strong>${{ order.total|floatformat:2 }}</strong></div></div>
+    <div class="order-summary-lines">{% for line in order.lines.all %}<span>{{ line.product_name }} × {{ line.quantity }}{% if line.discount_per_unit %} · descuento ${{ line.discount_per_unit|floatformat:2 }}/u{% endif %}</span>{% empty %}<span>Pedido anterior sin snapshot detallado.</span>{% endfor %}</div>
+    <a class="text-link" href="{% url 'store_admin:order_detail' order.pk %}">Ver detalle e historial →</a>
+  </article>
+{% empty %}<div class="empty-state"><h3>No hay pedidos en estos filtros.</h3><p>Cuando un cliente complete la solicitud, aparecerá aquí como pendiente de contacto.</p></div>{% endfor %}</div>
+{% if page_obj.paginator.num_pages > 1 %}<nav class="catalog-pagination">{% if page_obj.has_previous %}<a href="?{% if export_query %}{{ export_query }}&{% endif %}page={{ page_obj.previous_page_number }}">← Anterior</a>{% endif %}<span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?{% if export_query %}{{ export_query }}&{% endif %}page={{ page_obj.next_page_number }}">Siguiente →</a>{% endif %}</nav>{% endif %}
+<section class="admin-specification-section"><h2>Productos más solicitados</h2><p>Unidades solicitadas en los pedidos que coinciden con los filtros.</p><div class="table-wrap"><table class="admin-table"><thead><tr><th>Producto</th><th>SKU histórico</th><th>Unidades</th><th>Pedidos</th></tr></thead><tbody>{% for item in popular_products %}<tr><td>{{ item.product_name }}</td><td>{{ item.sku|default:"—" }}</td><td>{{ item.units }}</td><td>{{ item.requests }}</td></tr>{% empty %}<tr><td colspan="4">No hay líneas de pedidos en este intervalo.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

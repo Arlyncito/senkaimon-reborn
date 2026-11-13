@@ -1,0 +1,53 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111511">
+  <meta name="description" content="Componentes, periféricos y gaming. Compra con atención personal y confirma por WhatsApp.">
+  <link rel="icon" href="{% static 'store/favicon.svg' %}" type="image/svg+xml">
+  <title>{% block title %}SENKAIMON REBORN · Tecnología y gaming{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'store/site.css' %}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+<header class="site-header">
+  <div class="topline"><div class="wrap topline-inner"><span>Una mejor experiencia para tu próximo setup.</span><span>Atención personalizada · Existencias y pedidos por confirmar</span></div></div>
+  <div class="wrap header-main">
+    <a class="brand" href="{% url 'store:home' %}" aria-label="SENKAIMON, inicio"><span class="brand-mark">S</span><span><b>SENKAIMON</b><small>REBORN · TECH & GAMING</small></span></a>
+    <form class="header-search" method="get" action="{% url 'store:home' %}"><input name="q" value="{{ search }}" placeholder="¿Qué estás buscando?" aria-label="Buscar productos" list="search-suggestions" autocomplete="off" data-suggestions-url="{% url 'store:search_suggestions' %}"><datalist id="search-suggestions"></datalist><button aria-label="Buscar">⌕</button></form>
+    <div class="header-actions"><a class="header-link" href="{% url 'store:favorites' %}" data-favorites-link>♡ <span>Favoritos</span> <b class="nav-count" data-favorite-count>0</b></a><button class="cart-trigger" data-open-cart>Bolsa <span id="cart-count">0</span></button></div>
+  </div>
+  <nav class="main-nav"><div class="wrap nav-inner">
+    <a href="{% url 'store:home' %}">Inicio</a>
+    {% for value,label in departments %}{% if value %}<a href="{% url 'store:home' %}?departamento={{ value }}">{{ label }}</a>{% endif %}{% endfor %}
+    <a href="{% url 'store:home' %}?ofertas=1" class="nav-sale">Ofertas</a>
+    <a href="{% url 'store:compare' %}" data-compare-link>Comparador <span data-compare-count>0</span></a>
+    <a href="{% url 'store:home' %}#configurador">Configurar PC</a>
+  </div></nav>
+</header>
+{% if messages %}<div class="wrap messages">{% for message in messages %}<div class="message {{ message.tags }}">{{ message }}</div>{% endfor %}</div>{% endif %}
+{% block content %}{% endblock %}
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div><a class="brand brand-light" href="{% url 'store:home' %}"><span class="brand-mark">S</span><span><b>{{ config.name|default:"SENKAIMON REBORN" }}</b><small>TECNOLOGÍA Y GAMING</small></span></a><p class="footer-copy">{{ config.about|default:"Tecnología seleccionada, asesoría cercana y una compra clara desde el primer mensaje." }}</p></div>
+    <div><h3>Explora</h3><a href="{% url 'store:home' %}?departamento=components">Componentes</a><a href="{% url 'store:home' %}?departamento=peripherals">Periféricos</a><a href="{% url 'store:home' %}?departamento=gaming">Gaming y recargas</a><a href="{% url 'store:home' %}?departamento=keys">Keys digitales</a></div>
+    <div><h3>Información</h3><a href="{% url 'store:terms' %}">Términos y condiciones</a><a href="{% url 'store:warranty' %}">Garantía</a><a href="mailto:{{ config.email }}">{{ config.email|default:"Escríbenos" }}</a>{% if config.hours %}<p>{{ config.hours }}</p>{% endif %}</div>
+    <div><h3>Atención directa</h3><p>¿Tienes dudas antes de elegir? Te ayudamos a encontrar la opción adecuada para ti.</p>{% if config.whatsapp %}<a class="footer-cta" target="_blank" rel="noopener" href="https://wa.me/{{ config.whatsapp }}">Hablar por WhatsApp ↗</a>{% else %}<p class="muted">El canal de WhatsApp se configura desde el panel.</p>{% endif %}</div>
+  </div>
+  <div class="wrap footer-bottom"><span>© {% now "Y" %} {{ config.name|default:"SENKAIMON REBORN" }}</span><a href="{% url 'store_admin:dashboard' %}">Administración</a><span>Los pedidos se confirman manualmente por WhatsApp.</span></div>
+</footer>
+<aside class="cart-panel" id="cart-panel" aria-hidden="true">
+  <div class="cart-head"><div><span class="eyebrow">TU SELECCIÓN</span><h2>Tu bolsa</h2></div><button class="icon-button" data-close-cart aria-label="Cerrar carrito">×</button></div>
+  <ul id="cart-lines" class="cart-lines"></ul>
+  <div class="cart-checkout"><p>Subtotal estimado <strong id="cart-total">$0.00</strong></p><label>Tu nombre<input id="order-name" maxlength="100" required placeholder="¿Cómo te llamas?"></label><label>Teléfono de contacto<input id="order-phone" type="tel" maxlength="24" required placeholder="+58 412 123 4567"></label><label>Correo (opcional)<input id="order-email" type="email" maxlength="254" placeholder="nombre@correo.com"></label><label>Observaciones (opcional)<textarea id="order-note" maxlength="400" rows="2" placeholder="Detalles adicionales"></textarea></label><button class="button button-green button-full" id="checkout">Registrar pedido y continuar por WhatsApp</button><small>El pedido queda pendiente de contacto y confirmación. Enviar el mensaje no confirma existencias, pago ni compra.</small></div>
+</aside>
+<div class="scrim" data-close-cart></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+{% block scripts %}<script src="{% static 'store/site.js' %}" defer></script>{% endblock %}
+</body>
+</html>

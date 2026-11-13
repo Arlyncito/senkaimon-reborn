@@ -1,0 +1,19 @@
+{% extends "store/admin_base.html" %}
+{% block title %}Reportes · SENKAIMON{% endblock %}
+{% block admin_content %}
+<div class="admin-welcome"><div><span class="eyebrow">ANÁLISIS Y EXPORTACIONES</span><h1>Reportes</h1><p>Descarga información filtrada en CSV. Los ingresos cuentan pedidos confirmados, no pagos verificados externamente.</p></div></div>
+{% if period_errors %}<div class="filter-error-list" role="alert">{% for error in period_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+<form class="admin-dashboard-filter" method="get">
+  <label>Reporte<select name="reporte">{% for key,label in report_choices %}<option value="{{ key }}" {% if key == report_key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>Período<select name="periodo"><option value="7" {% if period == "7" %}selected{% endif %}>7 días</option><option value="30" {% if period == "30" %}selected{% endif %}>30 días</option><option value="90" {% if period == "90" %}selected{% endif %}>90 días</option><option value="365" {% if period == "365" %}selected{% endif %}>365 días</option><option value="year" {% if period == "year" %}selected{% endif %}>Este año</option><option value="custom" {% if period == "custom" %}selected{% endif %}>Personalizado</option></select></label>
+  <label>Desde<input type="date" name="desde" value="{% if period == 'custom' %}{{ start|date:'Y-m-d' }}{% endif %}"></label>
+  <label>Hasta<input type="date" name="hasta" value="{% if period == 'custom' %}{{ end|date:'Y-m-d' }}{% endif %}"></label>
+  <button class="button button-dark">Generar</button>
+  <button class="button button-green" name="export" value="csv">Descargar CSV</button>
+</form>
+<div class="admin-report-meta"><h2>{{ title }}</h2><span>{{ total_rows }} registro(s) · {{ start|date:"d/m/Y" }} a {{ end|date:"d/m/Y" }}</span></div>
+{% if headers %}<div class="table-wrap"><table class="admin-table admin-report-table"><thead><tr>{% for header in headers %}<th>{{ header }}</th>{% endfor %}</tr></thead><tbody>
+{% for row in rows %}<tr>{% for value in row %}<td>{{ value|default:"—" }}</td>{% endfor %}</tr>{% empty %}<tr><td colspan="{{ headers|length }}" class="admin-empty">No hay datos para este reporte y período.</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+{% if total_rows > 500 %}<p class="admin-report-meta">La vista muestra los primeros 500 registros; el CSV incluye el conjunto completo.</p>{% endif %}
+{% endblock %}

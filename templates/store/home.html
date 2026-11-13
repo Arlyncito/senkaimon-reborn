@@ -1,0 +1,59 @@
+{% extends "store/base.html" %}
+{% block content %}
+<main>
+  {% if not selected_department and not search and not discounted and not request.GET.favoritos %}
+  <section class="hero"><div class="hero-glow"></div><div class="wrap hero-grid">
+    <div class="hero-copy"><span class="eyebrow eyebrow-green">SENKAIMON REBORN · TECH & GAMING</span><h1>{{ config.hero_title }}</h1><p>{{ config.hero_text }}</p><div class="hero-actions"><a class="button button-green" href="#catalogo">Explorar la tienda <span>↘</span></a>{% if config.whatsapp %}<a class="button button-outline-light" href="https://wa.me/{{ config.whatsapp }}" target="_blank" rel="noopener">Hablar con un asesor ↗</a>{% endif %}</div><div class="hero-proof"><span><i>01</i>Asesoría cercana</span><span><i>02</i>Catálogo organizado</span><span><i>03</i>Compra transparente</span></div></div>
+    <div class="hero-art" role="img" aria-label="Setup gaming de alto rendimiento"><div class="hero-image"></div><div class="hero-tag"><span class="status-dot"></span> Tu siguiente upgrade empieza aquí</div><div class="hero-stamp">BUILD<br><b>BETTER</b><span>· 2026 ·</span></div></div>
+  </div></section>
+  <section class="benefits"><div class="wrap benefit-grid"><div><span class="benefit-icon">⌘</span><span><b>Componentes seleccionados</b><small>Encuentra cada pieza por categoría</small></span></div><div><span class="benefit-icon">◉</span><span><b>Atención personalizada</b><small>Te ayudamos a elegir con confianza</small></span></div><div><span class="benefit-icon">↗</span><span><b>Compra directa</b><small>Coordina tu pedido por WhatsApp</small></span></div><div><span class="benefit-icon">✳</span><span><b>Digital y físico</b><small>Hardware, gaming y servicios</small></span></div></div></section>
+  {% endif %}
+
+  {% if featured and not selected_department and not search and not discounted %}
+  <section class="section wrap"><div class="section-heading"><div><span class="eyebrow">LO MEJOR DE LA TIENDA</span><h2>Selección destacada</h2><p>Productos elegidos para acompañar tu próximo upgrade.</p></div><a class="text-link" href="#catalogo">Ver catálogo completo <span>→</span></a></div><div class="product-grid">{% for product in featured %}{% include "store/product_card.html" %}{% endfor %}</div></section>
+  {% endif %}
+
+  <section class="category-section"><div class="wrap"><div class="section-heading"><div><span class="eyebrow">ENCUENTRA TU SIGUIENTE UPGRADE</span><h2>Explora por departamento</h2><p>Una tienda ordenada para encontrar justo lo que necesitas.</p></div></div>
+    <div class="department-grid">
+      {% for value,label in departments %}{% if value %}
+      <a class="department-card dept-{{ value }}" href="{% url 'store:home' %}?departamento={{ value }}"><span class="dept-number">0{{ forloop.counter|add:"-1" }}</span><span class="dept-copy"><small>SENKAIMON · {{ forloop.counter|stringformat:"02d" }}</small><b>{{ label }}</b><span>Explorar categoría ↗</span></span></a>
+      {% endif %}{% endfor %}
+    </div>
+    {% if categories %}<div class="category-visual-grid">{% for category in categories %}<a class="category-visual-card" href="{% url 'store:home' %}?categoria={{ category.slug }}">{% if category.image %}<img src="{{ category.image.url }}" alt="" loading="lazy">{% else %}<span class="category-visual-mark">{{ category.name|slice:":1" }}</span>{% endif %}<span>{% if category.parent %}<small>{{ category.parent.name }}</small>{% endif %}<b>{{ category.name }}</b><i>Ver productos →</i></span></a>{% endfor %}</div>{% endif %}
+  </div></section>
+
+  <section class="section wrap" id="catalogo"><div class="section-heading catalog-heading"><div><span class="eyebrow">{% if discounted %}PRECIOS ESPECIALES{% elif selected_department %}CATÁLOGO POR DEPARTAMENTO{% else %}LA TIENDA{% endif %}</span><h2>{% if discounted %}Ofertas reales{% elif selected_department %}{% for value,label in departments %}{% if value == selected_department %}{{ label }}{% endif %}{% endfor %}{% else %}Explora el catálogo{% endif %}</h2><p id="result-count">{{ results_count }} producto{{ results_count|pluralize:"s" }} en el catálogo</p></div></div>
+    {% if filter_errors %}<div class="filter-error-list" role="alert">{% for error in filter_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+    <div class="catalog-layout">
+      <details class="filter-disclosure" open><summary>Filtrar productos</summary>
+        <form class="filter-panel" method="get" action="{% url 'store:home' %}" id="catalog-filters">
+          <div class="filter-title"><b>Filtros</b><a href="{% url 'store:home' %}{% if selected_department %}?departamento={{ selected_department }}{% endif %}">Limpiar</a></div>
+          <label>Buscar<input name="q" value="{{ search }}" placeholder="Nombre, marca o especificación"></label>
+          <label>Departamento<select name="departamento">{% for value,label in filter_departments %}<option value="{{ value }}" {% if value == selected_department %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+          <label>Categoría<select name="categoria"><option value="">Todas las categorías</option>{% for category in filter_categories %}<option value="{{ category.slug }}" {% if category.slug == selected_category %}selected{% endif %}>{% if category.parent %}{{ category.parent.name }} / {% endif %}{{ category.name }}</option>{% endfor %}</select></label>
+          <label>Marca<select name="marca"><option value="">Todas las marcas</option>{% for brand in brands %}<option value="{{ brand }}" {% if brand == selected_brand %}selected{% endif %}>{{ brand }}</option>{% endfor %}</select></label>
+          <div class="filter-pair"><label>Precio mín.<input type="number" step="0.01" min="0" name="min" value="{{ request.GET.min }}" placeholder="$ 0"></label><label>Precio máx.<input type="number" step="0.01" min="0" name="max" value="{{ request.GET.max }}" placeholder="Sin límite"></label></div>
+          <label>Condición<select name="condicion"><option value="">Cualquier condición</option>{% for condition in condition_statuses %}<option value="{{ condition.code }}" {% if condition.code == selected_condition %}selected{% endif %}>{{ condition.name }}</option>{% endfor %}</select></label>
+          <label>Disponibilidad<select name="disponibilidad"><option value="">Cualquier estado</option>{% for status in availability_statuses %}<option value="{{ status.code }}" {% if request.GET.disponibilidad == status.code %}selected{% endif %}>{{ status.name }}</option>{% endfor %}</select></label>
+          {% for facet in category_filters %}<label>{{ facet.specification.label }}<select name="spec_{{ facet.specification.key }}"><option value="">Cualquier valor</option>{% if facet.specification.field_type == "boolean" %}{% for value,label in facet.values %}<option value="{{ value|yesno:'true,false' }}" {% if facet.selected == value|yesno:'true,false' %}selected{% endif %}>{{ label }}</option>{% endfor %}{% else %}{% for value in facet.values %}<option value="{{ value }}" {% if facet.selected == value %}selected{% endif %}>{{ value }}</option>{% endfor %}{% endif %}</select></label>{% endfor %}
+          <label>Ordenar<select name="orden"><option value="">Recomendados</option><option value="precio-asc" {% if request.GET.orden == "precio-asc" %}selected{% endif %}>Precio: menor a mayor</option><option value="precio-desc" {% if request.GET.orden == "precio-desc" %}selected{% endif %}>Precio: mayor a menor</option><option value="nombre" {% if request.GET.orden == "nombre" %}selected{% endif %}>Nombre</option><option value="descuento" {% if request.GET.orden == "descuento" %}selected{% endif %}>Mayor descuento</option><option value="recientes" {% if request.GET.orden == "recientes" %}selected{% endif %}>Más recientes</option></select></label>
+          {% if discounted %}<input type="hidden" name="ofertas" value="1">{% elif has_discounts %}<label class="check-label"><input type="checkbox" name="ofertas" value="1" {% if request.GET.ofertas == "1" %}checked{% endif %}> Solo ofertas</label>{% endif %}
+          <button class="button button-dark button-full">Aplicar filtros</button>
+        </form>
+      </details>
+      <div class="catalog-results" id="catalog-results">{% include "store/_catalog_results.html" %}</div>
+    </div>
+    <div class="active-filter-chips" id="active-filter-chips" aria-label="Filtros activos"></div>
+  </section>
+
+  <section class="builder-band" id="configurador"><div class="wrap builder-inner"><div><span class="eyebrow eyebrow-green">ARMA TU PRÓXIMO SETUP</span><h2>Una PC que empieza con una buena elección.</h2><p>Compara componentes, consulta advertencias técnicas basadas en las fichas y revisa precios actuales.</p></div><button class="button button-green" data-open-builder>Probar configurador <span>↗</span></button></div></section>
+
+  <section class="section wrap" id="opiniones"><div class="section-heading"><div><span class="eyebrow">COMUNIDAD SENKAIMON</span><h2>Opiniones de clientes</h2><p>Las referencias se publican después de revisión.</p></div></div>
+    <div class="review-grid">{% for review in approved_reviews %}<article class="review-card"><div class="review-stars" aria-label="{{ review.rating }} de 5 estrellas">{% for i in "12345" %}{% if forloop.counter <= review.rating %}★{% else %}☆{% endif %}{% endfor %}</div>{% if review.title %}<h3>{{ review.title }}</h3>{% endif %}<p>{{ review.body }}</p><b>{{ review.name }}</b>{% if review.product %}<small>{{ review.product.name }}{% if review.purchase_verified %} · Compra verificada{% endif %}</small>{% endif %}</article>{% empty %}<div class="review-empty">Las opiniones aparecerán aquí después de ser aprobadas.</div>{% endfor %}</div>
+    <p class="review-callout">¿Ya probaste uno de nuestros productos? Comparte tu experiencia desde la ficha del producto.</p>
+  </section>
+</main>
+<dialog class="builder-dialog" id="builder-dialog" data-catalog-url="{% url 'store:component_catalog' %}" data-summary-url="{% url 'store:configurator_summary' %}"><form method="dialog" class="dialog-close-row"><span class="eyebrow">CONFIGURADOR DE PC</span><button class="icon-button" aria-label="Cerrar">×</button></form><h2>Arma tu PC</h2><p>Los avisos se basan únicamente en especificaciones cargadas. Los datos faltantes se indican como advertencias.</p><div id="builder-slots"></div><section class="builder-summary"><h3>Resumen de la configuración</h3><div id="builder-summary-items"></div><div class="builder-power"><span>Consumo estimado</span><b id="builder-power">—</b><span>Potencia recomendada de fuente (con margen)</span><b id="builder-recommended-power">—</b></div><div id="builder-compatibility-status" class="compatibility-status" role="status">Selecciona componentes para comprobar la configuración.</div><div id="builder-warnings" class="builder-warnings"></div><div class="builder-total">Total actual <b id="builder-total">$0.00</b></div></section><div class="builder-actions"><button class="button button-quiet" id="builder-save">Guardar configuración</button><button class="button button-quiet" id="builder-load">Cargar guardada</button><button class="button button-quiet" id="builder-share">Compartir enlace</button><button class="button button-quiet" id="builder-clear">Vaciar</button><button class="button button-green" id="builder-cart">Añadir componentes al carrito</button></div></dialog>
+<div class="compare-bar"><span><b data-compare-count>0</b> productos seleccionados para comparar</span><a class="button button-green" href="{% url 'store:compare' %}" data-compare-link>Comparar ahora</a></div>
+{{ product_payload|json_script:"component-data" }}
+{% endblock %}

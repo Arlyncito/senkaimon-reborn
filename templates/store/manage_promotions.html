@@ -1,0 +1,19 @@
+{% extends "store/admin_base.html" %}
+{% block title %}Promociones · SENKAIMON{% endblock %}
+{% block admin_content %}
+<div class="admin-welcome"><div><span class="eyebrow">PRECIOS PROGRAMADOS</span><h1>Promociones</h1><p>Programa inicio y vencimiento de ofertas. Los precios guardados en pedidos anteriores no se modifican.</p></div><a class="button button-quiet" href="{% url 'store_admin:products' %}">← Catálogo</a></div>
+<form class="admin-form promotion-form" method="post">
+  {% csrf_token %}
+  {% for error in form.non_field_errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+  {% for field in form %}<div class="admin-field {% if field.field.widget.input_type == 'checkbox' %}admin-checkbox{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}{% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}</div>{% endfor %}
+  <div class="admin-form-actions"><button class="button button-green">Guardar promoción</button><a class="button button-quiet" href="{% url 'store_admin:promotions' %}">Limpiar</a></div>
+</form>
+<section class="admin-box promotion-list">
+  <div class="admin-box-heading"><div><span class="eyebrow">OFERTAS CONFIGURADAS</span><h2>Programadas, activas y finalizadas</h2></div></div>
+  <form class="admin-search-form" method="get"><label class="sr-only" for="promotion-query">Buscar promociones</label><input id="promotion-query" name="q" value="{{ search }}" placeholder="Producto o SKU"><button class="button button-dark">Buscar</button></form>
+  <div class="table-wrap"><table class="admin-table"><thead><tr><th>Producto</th><th>Precio original</th><th>Precio promocional</th><th>Descuento</th><th>Inicio</th><th>Fin</th><th>Estado</th><th></th></tr></thead><tbody>
+  {% for product in promotions %}<tr><td><b>{{ product.name }}</b><small>{{ product.sku }} · {{ product.department.name }}</small></td><td>${{ product.price|floatformat:2 }}</td><td><b>${{ product.sale_price|floatformat:2 }}</b></td><td>{{ product.configured_discount_percent }}%{% if product.sale_state_label != "Activa" %}<small>cuando aplique</small>{% endif %}</td><td>{{ product.sale_starts_at|date:"d/m/Y H:i"|default:"Inmediato" }}</td><td>{{ product.sale_ends_at|date:"d/m/Y H:i"|default:"Sin vencimiento" }}</td><td><span class="admin-pill">{{ product.sale_state_label }}</span></td><td><a href="{% url 'store_admin:promotions' %}?producto={{ product.pk }}">Editar</a></td></tr>{% empty %}<tr><td colspan="8" class="admin-empty">No hay promociones configuradas.</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if page_obj.paginator.num_pages > 1 %}<nav class="catalog-pagination">{% if page_obj.has_previous %}<a href="?{% if search %}q={{ search|urlencode }}&{% endif %}page={{ page_obj.previous_page_number }}">← Anterior</a>{% endif %}<span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?{% if search %}q={{ search|urlencode }}&{% endif %}page={{ page_obj.next_page_number }}">Siguiente →</a>{% endif %}</nav>{% endif %}
+</section>
+{% endblock %}

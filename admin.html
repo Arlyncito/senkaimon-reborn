@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Admin · SENKAIMON REBORN</title>
+<style>
+:root{--lime:#A5F000;--ac:#3F7300}*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#0B0E0D;font:15px/1.5 Inter,system-ui,sans-serif;padding:16px}
+main{max-width:980px;margin:auto}h1{margin:0 0 4px}h1 span{color:var(--ac)}
+input,select,textarea,button{font:inherit;color:inherit;background:#F3F6F0;border:1px solid #d5dccf;border-radius:8px;padding:8px;width:100%}
+button{cursor:pointer;width:auto}.p{background:var(--lime);border:0;font-weight:600}.d{color:#b42318}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}nav .on{border-color:var(--ac);color:var(--ac);font-weight:600}nav a{display:inline-flex;align-items:center;text-decoration:none}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.c{background:#F8FAF6;border:1px solid #e3e8e1;border-radius:12px;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+label{display:grid;gap:3px;font-size:.8rem;color:#5E685F}label.k{display:flex;align-items:center;gap:6px}label.k input{width:auto}
+.r{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}.s{font-size:.8rem;color:#5E685F}
+#t{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--lime);padding:8px 16px;border-radius:8px;font-weight:600;display:none}
+img{max-width:120px;border-radius:8px}
+</style></head><body><main>
+<h1>Panel · <span>SENKAIMON REBORN</span></h1><div class="s">Administración de productos, pedidos, opiniones y ajustes.</div>
+<div id="app"></div></main><div id="t" role="status"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let T=sessionStorage.t||'',tab='products',D={products:[],orders:[],reviews:[],config:{}},cur=null;
+const ST=['nuevo','confirmado','pagado','entregado','cancelado'];
+const toast=m=>{const t=$('#t');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2500)};
+async function api(u,m='GET',b){const r=await fetch('/api/'+u,{method:m,headers:{'Content-Type':'application/json',Authorization:'Bearer '+T},body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));
+  if(r.status===401&&T){logout()}if(!r.ok)throw Error(j.error||'Error');return j}
+const logout=()=>{T='';sessionStorage.t='';render()};
+async function login(e){e.preventDefault();try{T=(await api('admin/login','POST',{password:$('#pw').value})).token;sessionStorage.t=T;load()}catch(x){toast(x.message)}}
+async function load(){if(!T)return render();try{[D.products,D.orders,D.reviews,D.config]=await Promise.all([api('products'),api('admin/orders'),api('admin/reviews'),api('config')])}catch(x){toast(x.message)}render()}
+const V={
+products:()=>{const c=cur||{};return `<form class="c" onsubmit="saveP(event)"><b>${c.id?'Editar':'Nuevo'} producto</b><div class="g">
+<label>Tipo<select name="type">${['tech','topup','steam','key','other'].map(t=>`<option ${c.type===t?'selected':''}>${t}</option>`).join('')}</select></label>
+<label>Categoría<input name="cat" value="${esc(c.cat)}"></label><label>Marca<input name="brand" value="${esc(c.brand)}"></label>
+<label>Nombre<input name="name" value="${esc(c.name)}" required></label><label>Precio<input name="price" type="number" step="0.01" min="0" value="${esc(c.price)}" required></label>
+<label>Juego (opcional)<input name="game" value="${esc(c.game)}"></label>
+<label>Características (separadas por coma)<input name="specs" value="${esc((c.specs||[]).join(', '))}"></label>
+<label>Datos a pedir al cliente (coma) ej: ID de jugador, Servidor<input name="fields" value="${esc((c.fields||[]).join(', '))}"></label>
+<label>Imagen (URL https o subir)<input name="img" value="${esc(c.img)}"><input type="file" accept="image/*" onchange="up(this)"></label></div>
+<label>Descripción<textarea name="desc" rows="2">${esc(c.desc)}</textarea></label>
+<div class="r"><label class="k"><input type="checkbox" name="stock" ${c.stock!==false&&(c.id?c.stock:true)?'checked':''}> Disponible</label><label class="k"><input type="checkbox" name="feat" ${c.feat?'checked':''}> Destacado</label>
+<button class="p">Guardar</button>${c.id?'<button type="button" onclick="cur=null;render()">Cancelar</button>':''}</div></form>`+
+ (D.products.length?D.products.map((p,i)=>`<div class="c"><b>${esc(p.name)}</b> <span class="s">${esc(p.type)} · ${esc(p.cat)} · ${esc(p.brand)}</span><br>$${p.price.toFixed(2)} · ${p.stock?'Disponible':'Agotado'}<div class="r"><button onclick="cur=D.products[${i}];render();scrollTo(0,0)">Editar</button><button class="d" onclick="delP(${i})">Eliminar</button></div></div>`).join(''):'<div class="c">Aún no hay productos. Mientras esté vacío, la tienda muestra el catálogo de demostración.</div>')},
+orders:()=>D.orders.length?D.orders.map(o=>`<div class="c"><b>Pedido #${esc(o.id)}</b> <span class="s">${new Date(o.date).toLocaleString('es')}</span><br>Cliente: ${esc(o.customer||'—')}<ul>${o.items.map(i=>`<li>${esc(i.name)} x${i.q} — $${i.price.toFixed(2)}${Object.entries(i.data).map(([k,v])=>`<br><span class="s">${esc(k)}: ${esc(v)}</span>`).join('')}</li>`).join('')}</ul><b>Total: $${(o.total/100).toFixed(2)}</b>${o.notes?`<br><span class="s">Notas: ${esc(o.notes)}</span>`:''}
+<div class="r"><select onchange="setO('${esc(o.id)}',this.value)" style="width:auto">${ST.map(s=>`<option ${o.status===s?'selected':''}>${s}</option>`).join('')}</select></div></div>`).join(''):'<div class="c">Sin pedidos todavía.</div>',
+reviews:()=>D.reviews.length?D.reviews.map(r=>`<div class="c"><b>${esc(r.n)}</b> ${'★'.repeat(r.s)}${'☆'.repeat(5-r.s)} <span class="s">${esc(r.status)} · ${new Date(r.d).toLocaleDateString('es')}</span><p>${esc(r.c)}</p>${r.p?`<img src="${esc(r.p)}" alt="">`:''}<div class="r"><button class="p" onclick="setR('${esc(r.id)}','aprobada')">Aprobar</button><button onclick="setR('${esc(r.id)}','rechazada')">Rechazar</button><button class="d" onclick="delR('${esc(r.id)}')">Eliminar</button></div></div>`).join(''):'<div class="c">Sin opiniones.</div>',
+config:()=>{const c=D.config;return `<form class="c" onsubmit="saveC(event)"><div class="g"><label>WhatsApp (solo dígitos con código de país)<input name="whatsapp" value="${esc(c.whatsapp)}"></label><label>Correo<input name="email" value="${esc(c.email)}"></label><label>Instagram (URL)<input name="instagram" value="${esc(c.instagram)}"></label><label>Horarios<input name="hours" value="${esc(c.hours)}"></label></div>
+<label>Descripción corta<input name="desc" value="${esc(c.desc)}"></label><label>Sobre nosotros<textarea name="about" rows="3">${esc(c.about)}</textarea></label>
+<label>Otras redes (una por línea: Nombre|https://url)<textarea name="social" rows="3">${esc((c.social||[]).map(x=>x.join('|')).join('\n'))}</textarea></label><button class="p">Guardar ajustes</button></form>`}};
+function render(){
+  if(!T){$('#app').innerHTML='<form class="c" onsubmit="login(event)"><label>Contraseña de administrador<input type="password" id="pw" autofocus></label><div class="r"><button class="p">Entrar</button></div></form>';return}
+  const nm={products:'Productos',orders:'Pedidos',reviews:'Opiniones',config:'Ajustes'},nw=D.orders.filter(o=>o.status==='nuevo').length,pe=D.reviews.filter(r=>r.status==='pendiente').length;
+  $('#app').innerHTML=`<nav>${Object.keys(nm).map(t=>`<button class="${t===tab?'on':''}" onclick="tab='${t}';render()">${nm[t]}${t==='orders'&&nw?` (${nw})`:''}${t==='reviews'&&pe?` (${pe})`:''}</button>`).join('')}<a class="p" href="/">Ver tienda</a><button onclick="logout()">Salir</button></nav>`+V[tab]();
+}
+const act=async(f,m)=>{try{await f();toast(m);load()}catch(x){toast(x.message)}};
+function saveP(e){e.preventDefault();const f=e.target,v=n=>f[n].value.trim(),L=n=>v(n).split(',').map(x=>x.trim()).filter(Boolean);
+  const b={type:v('type'),cat:v('cat'),brand:v('brand'),name:v('name'),price:v('price'),stock:f.stock.checked,feat:f.feat.checked,desc:v('desc'),specs:L('specs'),fields:L('fields'),game:v('game'),img:v('img')};
+  act(async()=>{cur&&cur.id?await api('admin/products/'+cur.id,'PUT',b):await api('admin/products','POST',b);cur=null},'Guardado')}
+const delP=i=>confirm('¿Eliminar este producto?')&&act(()=>api('admin/products/'+D.products[i].id,'DELETE'),'Eliminado');
+const setO=(id,status)=>act(()=>api('admin/orders/'+id,'PATCH',{status}),'Pedido actualizado');
+const setR=(id,status)=>act(()=>api('admin/reviews/'+id,'PATCH',{status}),'Opinión actualizada');
+const delR=id=>confirm('¿Eliminar la opinión?')&&act(()=>api('admin/reviews/'+id,'DELETE'),'Eliminada');
+function saveC(e){e.preventDefault();const f=e.target,b={};['whatsapp','email','instagram','hours','desc','about'].forEach(k=>b[k]=f[k].value.trim());
+  b.social=f.social.value.split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(x=>x.length===2);act(()=>api('admin/config','PUT',b),'Ajustes guardados')}
+async function up(inp){const fl=inp.files[0];if(!fl)return;const d=await new Promise(r=>{const x=new FileReader();x.onload=()=>r(x.result);x.readAsDataURL(fl)});
+  try{inp.form.img.value=(await api('admin/upload','POST',{data:d})).url;toast('Imagen subida')}catch(x){toast(x.message)}}
+load();
+</script></body></html>

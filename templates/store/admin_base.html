@@ -1,0 +1,73 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#151a15">
+  <title>{% block title %}Panel · SENKAIMON{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'store/site.css' %}">
+  <script src="{% static 'store/admin.js' %}" defer></script>
+</head>
+<body class="admin-body">
+<a class="admin-skip-link" href="#admin-main-content">Saltar al contenido</a>
+<div class="admin-shell">
+  <aside class="admin-sidebar" id="admin-navigation">
+    <a class="brand brand-light" href="{% url 'store_admin:dashboard' %}">
+      <span class="brand-mark">S</span><span><b>SENKAIMON</b><small>CONTROL CENTER</small></span>
+    </a>
+    <span class="admin-label">MENÚ PRINCIPAL</span>
+    <nav aria-label="Navegación administrativa">
+      <a href="{% url 'store_admin:dashboard' %}" {% if request.resolver_match.url_name == "dashboard" %}aria-current="page"{% endif %}>⌂ <span>Resumen</span></a>
+      <a href="{% url 'store_admin:products' %}" {% if request.resolver_match.url_name == "products" %}aria-current="page"{% endif %}>▦ <span>Productos</span></a>
+      {% if request.user.is_superuser %}
+        <a href="{% url 'store_admin:categories' %}" {% if request.resolver_match.url_name == "categories" %}aria-current="page"{% endif %}>◇ <span>Categorías</span></a>
+        <a href="{% url 'admin:store_categoryspecification_changelist' %}">⌗ <span>Campos técnicos</span></a>
+        <a href="{% url 'store_admin:promotions' %}" {% if request.resolver_match.url_name == "promotions" %}aria-current="page"{% endif %}>％ <span>Promociones</span></a>
+        <a href="{% url 'store_admin:roles' %}" {% if request.resolver_match.url_name == "roles" %}aria-current="page"{% endif %}>♙ <span>Roles del equipo</span></a>
+      {% endif %}
+      {% if "orders" in request.admin_role_keys %}
+        <a href="{% url 'store_admin:orders' %}" {% if request.resolver_match.url_name == "orders" or request.resolver_match.url_name == "order_detail" %}aria-current="page"{% endif %}>↗ <span>Pedidos</span></a>
+        <a href="{% url 'store_admin:customers' %}" {% if request.resolver_match.url_name == "customers" or request.resolver_match.url_name == "customer_detail" %}aria-current="page"{% endif %}>♧ <span>Clientes</span></a>
+      {% endif %}
+      {% if "inventory" in request.admin_role_keys or "orders" in request.admin_role_keys %}
+        <a href="{% url 'store_admin:reports' %}" {% if request.resolver_match.url_name == "reports" %}aria-current="page"{% endif %}>▥ <span>Reportes</span></a>
+      {% endif %}
+      {% if "inventory" in request.admin_role_keys %}
+        <a href="{% url 'store_admin:inventory' %}" {% if request.resolver_match.url_name == "inventory" %}aria-current="page"{% endif %}>▤ <span>Inventario</span></a>
+        <a href="{% url 'store_admin:inventory_movements' %}" {% if request.resolver_match.url_name == "inventory_movements" %}aria-current="page"{% endif %}>↻ <span>Movimientos</span></a>
+      {% endif %}
+      {% if "reviews" in request.admin_role_keys %}
+        <a href="{% url 'store_admin:reviews' %}" {% if request.resolver_match.url_name == "reviews" %}aria-current="page"{% endif %}>☆ <span>Referencias</span></a>
+        {% if request.user.is_superuser %}<a href="{% url 'admin:store_reviewmoderationevent_changelist' %}">◷ <span>Historial de moderación</span></a>{% endif %}
+      {% endif %}
+      <a href="{% url 'store_admin:notifications' %}" {% if request.resolver_match.url_name == "notifications" %}aria-current="page"{% endif %}>♢ <span>Notificaciones</span></a>
+      {% if request.user.is_superuser %}<a href="{% url 'store_admin:settings' %}" {% if request.resolver_match.url_name == "settings" %}aria-current="page"{% endif %}>⚙ <span>Contenido y ajustes</span></a>{% endif %}
+    </nav>
+    <div class="admin-sidebar-bottom">
+      <a href="{% url 'store:home' %}">← Ver tienda</a>
+      {% if request.user.is_superuser %}<a href="/administracion/">Administración avanzada ↗</a>{% endif %}
+    </div>
+  </aside>
+  <button class="admin-nav-backdrop" type="button" aria-label="Cerrar menú" data-admin-menu-close hidden></button>
+  <div class="admin-main">
+    <header class="admin-topbar">
+      <button class="admin-menu-toggle" type="button" aria-controls="admin-navigation" aria-expanded="false" data-admin-menu-toggle>☰ <span>Menú</span></button>
+      <div class="admin-topbar-title"><span class="eyebrow">ESPACIO DE TRABAJO</span><b>Panel de administración</b></div>
+      <div class="admin-topbar-tools">
+        <form class="admin-global-search" action="{% url 'store_admin:search' %}" method="get" role="search">
+          <label class="sr-only" for="admin-global-query">Buscar en administración</label>
+          <input id="admin-global-query" name="q" value="{% if request.resolver_match.url_name == 'search' %}{{ request.GET.q }}{% endif %}" placeholder="Buscar en el panel" minlength="2">
+          <button type="submit" aria-label="Buscar">⌕</button>
+        </form>
+        <div class="admin-user"><span>{{ request.user.get_username }}</span><form method="post" action="{% url 'admin:logout' %}">{% csrf_token %}<button>Salir</button></form></div>
+      </div>
+    </header>
+    <main class="admin-content" id="admin-main-content" tabindex="-1">
+      {% if messages %}{% for message in messages %}<div class="message {{ message.tags }}" role="status">{{ message }}</div>{% endfor %}{% endif %}
+      {% block admin_content %}{% endblock %}
+    </main>
+  </div>
+</div>
+</body>
+</html>

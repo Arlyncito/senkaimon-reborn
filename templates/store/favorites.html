@@ -1,0 +1,15 @@
+{% extends "store/base.html" %}
+{% block title %}Mis favoritos · {{ config.name }}{% endblock %}
+{% block content %}
+<main class="wrap collection-page">
+  <div class="section-heading collection-heading"><div><span class="eyebrow">GUARDADOS EN ESTE NAVEGADOR</span><h1>Mis favoritos <span class="collection-count" data-favorite-count>0</span></h1><p>Guardar un producto no reserva existencias ni crea un pedido.</p></div><a class="button button-quiet" href="{% url 'store:home' %}">← Volver a la tienda</a></div>
+  {% if request_error %}<p class="catalog-notice" role="alert">{{ request_error }}</p>{% endif %}
+  {% if missing_count %}<p class="catalog-notice" role="status">{{ missing_count }} producto{{ missing_count|pluralize:"s" }} guardado{{ missing_count|pluralize:"s" }} ya no está disponible en el catálogo.</p>{% endif %}
+  <div class="product-grid favorites-grid" data-favorites-grid>
+    {% for product in products %}{% include "store/product_card.html" %}{% empty %}
+    <div class="empty-state favorites-empty"><span class="empty-mark">♡</span><h2>Aún no tienes favoritos</h2><p>Guarda productos con el corazón para encontrarlos fácilmente después.</p><a class="button button-dark" href="{% url 'store:home' %}">Explorar el catálogo</a></div>
+    {% endfor %}
+  </div>
+</main>
+{{ product_payload|json_script:"component-data" }}
+{% endblock %}

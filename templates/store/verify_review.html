@@ -1,0 +1,12 @@
+{% extends "store/admin_base.html" %}
+{% block title %}Verificar compra · SENKAIMON{% endblock %}
+{% block admin_content %}
+<div class="admin-welcome"><div><span class="eyebrow">MODERACIÓN DE REFERENCIAS</span><h1>Verificar compra</h1><p>Marca la compra verificada solo después de comprobar manualmente que la persona autora corresponde al pedido completado.</p></div></div>
+<section class="verification-review-card"><b>{{ review.name }} · {{ review.product.name|default:"Producto no vinculado" }}</b><p>{{ review.title }}</p><blockquote>{{ review.body }}</blockquote></section>
+<form class="admin-form review-verification-form" method="post">{% csrf_token %}
+  {% if form.non_field_errors %}<div class="form-errors">{{ form.non_field_errors }}</div>{% endif %}
+  <div class="admin-field"><label for="{{ form.verified_order.id_for_label }}">{{ form.verified_order.label }}</label>{{ form.verified_order }}{{ form.verified_order.errors }}<small>Solo se listan pedidos completados que incluyan este producto.</small></div>
+  <div class="admin-field verification-confirmation">{{ form.confirmation }}<label for="{{ form.confirmation.id_for_label }}">{{ form.confirmation.label }}</label>{{ form.confirmation.errors }}</div>
+  <div class="admin-form-actions"><button class="button button-green">Registrar compra verificada</button><a class="button button-quiet" href="{% url 'store_admin:reviews' %}">Cancelar</a></div>
+</form>
+{% endblock %}

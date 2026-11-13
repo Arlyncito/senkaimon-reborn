@@ -1,0 +1,9 @@
+{
+  "name": "senkaimon-reborn",
+  "version": "2.0.0",
+  "private": true,
+  "description": "SENKAIMON REBORN — tienda Django",
+  "scripts": {
+    "start": "python manage.py runserver"
+  }
+}

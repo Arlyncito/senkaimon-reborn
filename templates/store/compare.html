@@ -1,0 +1,15 @@
+{% extends "store/base.html" %}
+{% block title %}Comparar productos · {{ config.name }}{% endblock %}
+{% block content %}
+<main class="wrap collection-page">
+  <div class="section-heading collection-heading"><div><span class="eyebrow">COMPARADOR TÉCNICO</span><h1>Compara productos</h1><p>Los datos provienen de las fichas del catálogo; «No disponible» significa que no se registró esa especificación.</p></div><div class="collection-actions"><button class="button button-quiet" data-copy-compare>Copiar enlace</button><button class="button button-quiet" data-clear-compare>Vaciar comparación</button></div></div>
+  {% if request_error %}<p class="catalog-notice" role="alert">{{ request_error }}</p>{% endif %}
+  {% if products|length >= 2 and not request_error %}
+  <p class="comparison-legend"><span class="legend-difference"></span> Diferencia entre productos <span class="legend-best"></span> Valor destacado cuando la métrica es comparable</p>
+  <div class="table-wrap compare-scroll"><table class="compare-table">
+    <thead><tr><th>Característica</th>{% for product in products %}<th class="compare-product-heading"><a href="{% url 'store:product_detail' product.slug %}">{% if product.gallery_cover %}<img src="{{ product.gallery_cover }}" alt="" loading="lazy">{% endif %}<b>{{ product.name }}</b></a><small>{{ product.brand|default:"Marca no registrada" }}{% if product.model_name %} · {{ product.model_name }}{% endif %}</small><button type="button" class="compare-remove" data-remove-compare="{{ product.pk }}" data-category-id="{{ product.category_id }}">Quitar</button></th>{% endfor %}</tr></thead>
+    <tbody>{% for row in rows %}<tr class="{% if row.differs %}compare-diff-row{% endif %}"><th>{{ row.label }}</th>{% for value in row.values %}<td class="{% if row.differs %}compare-diff{% endif %}{% if forloop.counter0 == row.best_index %} compare-best{% endif %}">{% if row.label == "Precio actual" or row.label == "Precio anterior" %}{% if value != "No disponible" %}{{ value }}{% else %}{{ value }}{% endif %}{% else %}{{ value }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+  {% elif not request_error %}<div class="empty-state"><span class="empty-mark">⇄</span><h2>Elige al menos dos productos</h2><p>Añade hasta cuatro productos de la misma categoría y aparecerán aquí.</p><a class="button button-dark" href="{% url 'store:home' %}">Ir al catálogo</a></div>{% endif %}
+</main>
+{% endblock %}

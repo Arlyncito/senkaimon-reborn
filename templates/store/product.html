@@ -1,0 +1,55 @@
+{% extends "store/base.html" %}
+{% block title %}{{ product.name }} · {{ config.name }}{% endblock %}
+{% block content %}
+<main class="wrap detail-page">
+  <div class="breadcrumbs"><a href="{% url 'store:home' %}">Inicio</a> / <a href="{% url 'store:home' %}?departamento={{ product.department.code }}">{{ product.department.name }}</a> / <a href="{% url 'store:home' %}?categoria={{ product.category.slug }}">{{ product.category.name }}</a> / {{ product.name }}</div>
+  <div class="detail-grid" data-product-id="{{ product.pk }}" data-name="{{ product.name }}" data-sku="{{ product.sku }}" data-price="{{ product.current_price }}" data-original-price="{{ product.price }}" data-stock="{{ product.is_available|yesno:'true,false' }}" data-department="{{ product.department.code }}" data-category="{{ product.category.name }}" data-category-id="{{ product.category_id }}" data-required="{{ product.required_fields|join:'|' }}">
+    <div>
+      <div class="detail-photo">
+        {% if gallery %}<img id="detail-main-image" src="{{ gallery.0.url }}" alt="{{ gallery.0.alt }}" data-zoom-image>{% else %}<div class="product-placeholder"><span>{{ product.category.name }}</span><b>{{ product.brand|default:"SENKAIMON" }}</b></div>{% endif %}
+        {% if product.discount_percent %}<span class="discount-badge">−{{ product.discount_percent }}%</span>{% endif %}
+      </div>
+      {% if gallery|length > 1 %}<div class="gallery-thumbs" aria-label="Galería de imágenes">{% for image in gallery %}<button type="button" data-gallery-image="{{ image.url }}" aria-label="Ver imagen {{ forloop.counter }}"><img src="{{ image.url }}" alt="{{ image.alt }}" loading="lazy"></button>{% endfor %}</div>{% endif %}
+    </div>
+    <div class="detail-copy">
+      <span class="eyebrow">{{ product.brand|default:product.category.name }} · {{ product.department.name }}</span>
+      <h1>{{ product.name }}</h1>
+      <p class="detail-sku">SKU {{ product.sku }}{% if product.model_name %} · {{ product.model_name }}{% endif %}</p>
+      <div class="detail-price">{% if product.discount_percent %}<del>${{ product.price|floatformat:2 }}</del>{% endif %}<b>${{ product.current_price|floatformat:2 }}</b>{% if product.discount_percent %}<span>Ahorras {{ product.discount_percent }}%</span>{% endif %}</div>
+      <p class="availability availability-{{ product.availability_status.code }}">{{ product.availability_status.name }}{% if product.condition_status %} · {{ product.condition_status.name }}{% endif %}</p>
+      <div class="detail-actions">
+        <button class="button button-dark" data-add-cart="{{ product.pk }}" {% if not product.is_available %}disabled{% endif %}>Añadir a la bolsa</button>
+        <button class="button button-quiet" data-compare="{{ product.pk }}" aria-pressed="false">Comparar</button>
+        <button class="button button-quiet" data-favorite="{{ product.pk }}">♡ Favoritos</button>
+        {% if config.whatsapp %}<a class="button button-green" target="_blank" rel="noopener" href="https://wa.me/{{ config.whatsapp }}?text=Hola%2C%20quiero%20consultar%20por%20{{ product.name|urlencode }}%20(SKU%20{{ product.sku }})">Consultar por WhatsApp ↗</a>{% endif %}
+      </div>
+      <div class="product-tabs" data-product-tabs>
+        <div class="product-tab-list" role="tablist" aria-label="Información del producto">
+          <button type="button" role="tab" id="tab-description" aria-controls="panel-description" aria-selected="true">Descripción</button>
+          <button type="button" role="tab" id="tab-specifications" aria-controls="panel-specifications" aria-selected="false" tabindex="-1">Especificaciones</button>
+          <button type="button" role="tab" id="tab-warranty" aria-controls="panel-warranty" aria-selected="false" tabindex="-1">Garantía</button>
+        </div>
+        <section id="panel-description" role="tabpanel" aria-labelledby="tab-description">
+          {% if product.description %}<p class="detail-description">{{ product.description|linebreaksbr }}</p>{% else %}<p class="muted">No hay una descripción adicional disponible.</p>{% endif %}
+        </section>
+        <section id="panel-specifications" role="tabpanel" aria-labelledby="tab-specifications" hidden>
+          {% if display_specs %}<dl class="spec-table">{% for key,value in display_specs %}<div><dt>{{ key }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>{% else %}<p class="muted">No se han cargado especificaciones técnicas adicionales.</p>{% endif %}
+        </section>
+        <section id="panel-warranty" role="tabpanel" aria-labelledby="tab-warranty" hidden>
+          {% if general_warranty %}<h2>Información general</h2><p>{{ general_warranty|linebreaksbr }}</p>{% endif %}
+          {% if product.warranty %}<h2>Información particular de este producto</h2><p>{{ product.warranty|linebreaksbr }}</p>{% endif %}
+          {% if not general_warranty and not product.warranty %}<p class="muted">La tienda aún no ha definido información de garantía para este producto.</p>{% endif %}
+        </section>
+      </div>
+    </div>
+  </div>
+  <section class="product-reviews" id="opiniones">
+    <div class="product-reviews-heading"><div><span class="eyebrow">OPINIONES DEL PRODUCTO</span><h2>Experiencias de clientes</h2><p>Solo se muestran opiniones aprobadas por la tienda.</p></div><div class="review-score">{% if review_count %}<b>{{ review_average|floatformat:1 }}</b><span class="review-stars" aria-label="{{ review_average|floatformat:1 }} de 5 estrellas">★★★★★</span><small>{{ review_count }} opinión{{ review_count|pluralize }}</small>{% else %}<b>—</b><small>Aún no hay opiniones</small>{% endif %}</div></div>
+    {% if review_count %}<div class="review-summary"><div class="review-distribution">{% for row in review_distribution_rows %}<div><span>{{ row.rating }} ★</span><span class="review-meter"><i style="width:{{ row.percent }}%"></i></span><small>{{ row.count }}</small></div>{% endfor %}</div></div>{% endif %}
+    <div class="product-review-grid">{% for review in reviews %}<article class="product-review-card"><div class="review-stars" aria-label="{{ review.rating }} de 5 estrellas">{% for i in "12345" %}{% if forloop.counter <= review.rating %}★{% else %}☆{% endif %}{% endfor %}</div>{% if review.title %}<h3>{{ review.title }}</h3>{% endif %}<p>{{ review.body|linebreaksbr }}</p><div class="review-author"><b>{{ review.name }}</b>{% if review.purchase_verified %}<span class="verified-badge">Compra verificada</span>{% endif %}</div><small>{{ review.created_at|date:"d/m/Y" }}</small>{% if review.photo %}<a class="review-photo-link" href="{{ review.photo.url }}" target="_blank" rel="noopener"><img src="{{ review.photo.url }}" alt="Fotografía compartida por {{ review.name }}" loading="lazy"></a>{% endif %}</article>{% empty %}<p class="review-empty">Sé la primera persona en compartir una experiencia sobre este producto.</p>{% endfor %}</div>
+    <details class="review-form"><summary>Escribir una opinión sobre este producto</summary><form method="post" action="{% url 'store:create_review' %}" enctype="multipart/form-data" id="review-form">{% csrf_token %}{{ review_form.product }}<label>Tu nombre<input name="name" required maxlength="60" autocomplete="name"></label><label>Calificación<select name="rating" required><option value="">Elige una calificación</option><option value="5">5 · Excelente</option><option value="4">4 · Muy buena</option><option value="3">3 · Buena</option><option value="2">2 · Regular</option><option value="1">1 · Mala</option></select></label><label>Título (opcional)<input name="title" maxlength="120"></label><label>Tu opinión<textarea name="body" required minlength="10" maxlength="1000" rows="4"></textarea></label><label>Fotografía (opcional, máximo 4 MB)<input type="file" name="photo" accept="image/*"></label><label class="honeypot-field" aria-hidden="true">Deja vacío<input name="website" tabindex="-1" autocomplete="off"></label><button class="button button-dark" type="submit">Enviar para revisión</button><p class="form-feedback" aria-live="polite"></p></form></details>
+  </section>
+</main>
+<dialog class="image-dialog" id="image-dialog"><form method="dialog"><button class="icon-button" aria-label="Cerrar imagen">×</button></form><img id="zoomed-image" alt="{{ product.name }}"></dialog>
+{{ product_payload|json_script:"component-data" }}
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "store/admin_base.html" %}
+{% block title %}Referencias · SENKAIMON{% endblock %}
+{% block admin_content %}
+<div class="admin-welcome"><div><span class="eyebrow">EXPERIENCIAS DE CLIENTES</span><h1>Referencias</h1><p>Modera opiniones de producto y revisa el historial de cambios.</p></div><a class="button button-quiet" href="{% url 'admin:store_reviewmoderationevent_changelist' %}">Ver historial de moderación ↗</a></div>
+<form class="review-filters" method="get">
+  <input type="search" name="q" value="{{ search }}" placeholder="Buscar autor, producto u opinión">
+  <select name="status"><option value="">Todos los estados</option><option value="pending" {% if selected_status == "pending" %}selected{% endif %}>Pendientes</option><option value="approved" {% if selected_status == "approved" %}selected{% endif %}>Aprobadas</option><option value="rejected" {% if selected_status == "rejected" %}selected{% endif %}>Rechazadas</option></select>
+  <select name="rating"><option value="">Todas las calificaciones</option>{% for value in "12345" %}<option value="{{ value }}" {% if selected_rating == value %}selected{% endif %}>{{ value }} estrellas</option>{% endfor %}</select>
+  <select name="producto"><option value="">Todos los productos</option>{% for product in products %}<option value="{{ product.pk }}" {% if selected_product == product.pk %}selected{% endif %}>{{ product.name }}</option>{% endfor %}</select>
+  <button class="button button-dark">Filtrar</button><a class="button button-quiet" href="{% url 'store_admin:reviews' %}">Limpiar</a>
+</form>
+{% for review in reviews %}
+<article class="review-admin-card">
+  <div class="review-admin-copy"><b>{{ review.name }}{% if review.product %} · {{ review.product.name }}{% else %} · Sin producto vinculado{% endif %}</b><span class="review-stars" aria-label="{{ review.rating }} de 5 estrellas">{% for i in "12345" %}{% if forloop.counter <= review.rating %}★{% else %}☆{% endif %}{% endfor %}</span><small>{{ review.get_status_display }} · {{ review.created_at|date:"d/m/Y H:i" }}{% if review.purchase_verified %} · Compra verificada ({{ review.verified_order.reference }}){% endif %}</small>{% if review.title %}<h3>{{ review.title }}</h3>{% endif %}<p>{{ review.body }}</p>{% if review.photo %}<a href="{{ review.photo.url }}" target="_blank" rel="noopener">Ver fotografía</a>{% endif %}</div>
+  <div class="review-admin-controls">
+    <div class="review-admin-actions"><form method="post" action="{% url 'store_admin:review_moderate' review.pk 'approved' %}">{% csrf_token %}<button class="button button-green" {% if review.status == "approved" %}disabled{% endif %}>Aprobar</button></form><form method="post" action="{% url 'store_admin:review_moderate' review.pk 'rejected' %}">{% csrf_token %}<button class="button button-quiet" {% if review.status == "rejected" %}disabled{% endif %}>Rechazar</button></form><form method="post" action="{% url 'store_admin:review_moderate' review.pk 'pending' %}">{% csrf_token %}<button class="button button-quiet" {% if review.status == "pending" %}disabled{% endif %}>Pendiente</button></form></div>
+    {% if review.product and not review.purchase_verified %}<a class="button button-quiet" href="{% url 'store_admin:review_verify' review.pk %}">Verificar compra</a>{% endif %}
+    <form method="post" action="{% url 'store_admin:review_delete' review.pk %}" onsubmit="return confirm('¿Eliminar esta opinión? La acción quedará registrada en el historial.');">{% csrf_token %}<button class="button button-danger">Eliminar con registro</button></form>
+  </div>
+</article>
+{% empty %}<div class="empty-state"><h3>No hay opiniones para estos filtros</h3><p>Prueba con otros filtros o espera nuevas opiniones.</p></div>{% endfor %}
+{% if page_obj.paginator.num_pages > 1 %}<nav class="admin-pagination" aria-label="Paginación">{% if page_obj.has_previous %}<a href="?{{ filter_query }}{% if filter_query %}&{% endif %}page={{ page_obj.previous_page_number }}">← Anterior</a>{% endif %}<span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?{{ filter_query }}{% if filter_query %}&{% endif %}page={{ page_obj.next_page_number }}">Siguiente →</a>{% endif %}</nav>{% endif %}
+{% endblock %}

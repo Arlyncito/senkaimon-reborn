@@ -1,0 +1,9 @@
+{% extends "store/admin_base.html" %}
+{% block title %}Buscar · SENKAIMON{% endblock %}
+{% block admin_content %}
+<div class="admin-welcome"><div><span class="eyebrow">BÚSQUEDA GLOBAL</span><h1>Buscar en el panel</h1><p>Productos, pedidos, contactos, opiniones y movimientos disponibles para tu rol.</p></div></div>
+<form class="admin-search-form" method="get" role="search"><label class="sr-only" for="admin-search-query">Buscar en el panel</label><input id="admin-search-query" name="q" value="{{ query }}" placeholder="Escribe al menos dos caracteres" minlength="2" autofocus><button class="button button-dark">Buscar</button></form>
+{% if has_searched %}<div class="admin-report-meta"><span>Resultados para «{{ query }}»</span><span>{{ results|length }} coincidencia(s)</span></div>
+<div class="admin-search-results">{% for result in results %}<a class="admin-search-result" href="{{ result.url }}"><span><b>{{ result.title }}</b><small>{{ result.detail }}</small></span><span>{{ result.kind }} →</span></a>{% empty %}<div class="admin-empty-state">No se encontraron resultados.</div>{% endfor %}</div>
+{% else %}<div class="admin-empty-state">Escribe al menos dos caracteres para iniciar la búsqueda.</div>{% endif %}
+{% endblock %}

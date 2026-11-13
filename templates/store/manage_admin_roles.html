@@ -1,0 +1,14 @@
+{% extends "store/admin_base.html" %}
+{% block title %}Roles del equipo · SENKAIMON{% endblock %}
+{% block admin_content %}
+<div class="admin-welcome"><div><span class="eyebrow">ACCESO POR RESPONSABILIDAD</span><h1>Roles del equipo</h1><p>Asigna permisos mínimos a cuentas staff existentes. Los superusuarios conservan control completo.</p></div></div>
+<form class="admin-form admin-role-form" method="post">
+  {% csrf_token %}
+  {% for error in form.non_field_errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+  <div class="admin-field"><label for="{{ form.user.id_for_label }}">{{ form.user.label }}</label>{{ form.user }}{% for error in form.user.errors %}<span class="field-error">{{ error }}</span>{% endfor %}</div>
+  <fieldset class="admin-role-fieldset"><legend>{{ form.roles.label }}</legend><p class="role-description">Una cuenta puede tener más de un rol; sus otros grupos se conservan.</p>{{ form.roles }}{% for error in form.roles.errors %}<span class="field-error">{{ error }}</span>{% endfor %}</fieldset>
+  <div class="admin-form-actions"><button class="button button-green">Guardar roles</button></div>
+</form>
+<section class="admin-box"><div class="admin-box-heading"><div><span class="eyebrow">PERSONAL STAFF</span><h2>Asignaciones actuales</h2></div></div>
+<div class="admin-role-list">{% for user in staff_users %}<article class="admin-role-user"><div><b>{{ user.get_username }}</b><small>{{ user.email|default:"Correo no configurado" }}</small></div><div class="admin-role-badges">{% for label in user.assigned_role_labels %}<span>{{ label }}</span>{% empty %}<span>Sin rol operativo</span>{% endfor %}</div><a href="{% url 'store_admin:roles' %}?usuario={{ user.pk }}">Editar roles →</a></article>{% empty %}<p class="admin-empty">No hay cuentas staff disponibles. Crea una cuenta desde Administración avanzada y vuelve aquí.</p>{% endfor %}</div></section>
+{% endblock %}

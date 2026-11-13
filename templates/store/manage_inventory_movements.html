@@ -1,0 +1,16 @@
+{% extends "store/admin_base.html" %}
+{% block title %}Movimientos de inventario · SENKAIMON{% endblock %}
+{% block admin_content %}
+<div class="admin-welcome"><div><span class="eyebrow">AUDITORÍA DE EXISTENCIAS</span><h1>Movimientos</h1><p>Los registros son permanentes; corrige con un nuevo movimiento compensatorio.</p></div><a class="button button-quiet" href="{% url 'store_admin:inventory' %}">← Inventario</a></div>
+<form class="admin-search movement-filters" method="get" id="movement-filters">
+  <input name="q" value="{{ search }}" placeholder="Producto, SKU o pedido">
+  <select name="departamento"><option value="">Todos los departamentos</option>{% for department in departments %}<option value="{{ department.code }}" {% if selected_department == department.code %}selected{% endif %}>{{ department.name }}</option>{% endfor %}</select>
+  <select name="tipo"><option value="">Todos los movimientos</option>{% for value,label in movement_types %}<option value="{{ value }}" {% if selected_type == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  <label>Desde <input type="date" name="desde" value="{{ date_from }}"></label><label>Hasta <input type="date" name="hasta" value="{{ date_to }}"></label>
+  <button class="button button-dark">Filtrar</button><button class="button button-quiet" name="export" value="csv">Descargar CSV</button>
+</form>
+<div class="table-wrap"><table class="admin-table"><thead><tr><th>Fecha</th><th>Producto / SKU</th><th>Movimiento</th><th>Cantidad</th><th>Existencias</th><th>Pedido</th><th>Responsable</th><th>Motivo</th></tr></thead><tbody>
+{% for movement in movements %}<tr><td>{{ movement.created_at|date:"d/m/Y H:i" }}</td><td><b>{{ movement.product.name }}</b><small>{{ movement.product.sku }}</small></td><td>{{ movement.get_movement_type_display }}{% if movement.movement_type == "correction" %} · {{ movement.get_direction_display }}{% endif %}</td><td>{{ movement.quantity }}</td><td>{{ movement.previous_quantity }} → {{ movement.new_quantity }}</td><td>{% if movement.order %}<a href="{% url 'store_admin:order_detail' movement.order.pk %}">{{ movement.order.reference }}</a>{% else %}—{% endif %}</td><td>{{ movement.actor|default:"Sistema" }}</td><td>{{ movement.reason }}{% if movement.movement_type == "return" and not movement.restocked %}<small>Recibida, no reincorporada</small>{% endif %}</td></tr>{% empty %}<tr><td colspan="8" class="admin-empty">Aún no hay movimientos de inventario.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if page_obj.paginator.num_pages > 1 %}<nav class="catalog-pagination">{% if page_obj.has_previous %}<a href="?{% if export_query %}{{ export_query }}&{% endif %}page={{ page_obj.previous_page_number }}">← Anterior</a>{% endif %}<span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?{% if export_query %}{{ export_query }}&{% endif %}page={{ page_obj.next_page_number }}">Siguiente →</a>{% endif %}</nav>{% endif %}
+{% endblock %}
