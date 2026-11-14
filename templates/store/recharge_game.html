@@ -1,0 +1,29 @@
+{% extends "store/base.html" %}
+{% block title %}{{ game.name }} · Recargas · {{ config.name }}{% endblock %}
+{% block content %}
+<main class="wrap recharge-page recharge-detail-page">
+  <div class="breadcrumbs"><a href="{% url 'store:home' %}">Inicio</a> / <a href="{% url 'store:recharges' %}">Gaming y recargas</a> / {{ game.name }}</div>
+  <section class="recharge-game-hero">
+    {% if game.image %}<img class="recharge-game-hero-image" src="{{ game.image.url }}" alt="{{ game.name }}" fetchpriority="high">{% else %}<div class="recharge-game-hero-image recharge-game-mark" aria-hidden="true">{{ game.name|slice:":1" }}</div>{% endif %}
+    <div><span class="eyebrow">RECARGAS DIGITALES</span><h1>{{ game.name }}</h1>{% if game.description %}<p>{{ game.description|linebreaksbr }}</p>{% endif %}</div>
+  </section>
+  {% if game.instructions %}<aside class="recharge-instructions"><b>Antes de solicitar tu recarga</b><p>{{ game.instructions|linebreaksbr }}</p></aside>{% endif %}
+  <section class="recharge-packages">
+    <div class="section-heading"><div><span class="eyebrow">PAQUETES DISPONIBLES</span><h2>Elige tu paquete</h2><p>El precio y la disponibilidad corresponden a los datos actuales de la tienda.</p></div></div>
+    <div class="recharge-package-grid">
+      {% for package in packages %}
+        <article class="recharge-package-card">
+          <div class="recharge-package-card-top"><span class="eyebrow">{{ game.name }}</span><span class="availability availability-{{ package.product.availability_status.code }}">{{ package.product.availability_status.name }}</span></div>
+          <h3>{{ package.amount }}</h3>
+          {% if package.description %}<p>{{ package.description }}</p>{% elif package.product.description %}<p>{{ package.product.description }}</p>{% endif %}
+          <div class="recharge-package-price">{% if package.product.discount_percent %}<del>${{ package.product.price|floatformat:2 }}</del>{% endif %}<b>${{ package.product.current_price|floatformat:2 }}</b>{% if package.product.discount_percent %}<small>−{{ package.product.discount_percent }}%</small>{% endif %}</div>
+          <button class="button button-green button-full" data-add-cart="{{ package.product_id }}" {% if not package.product.is_available %}disabled{% endif %}>{{ package.product.is_available|yesno:"Añadir a la bolsa,No disponible" }}</button>
+        </article>
+      {% empty %}
+        <div class="recharge-empty"><h2>Paquetes temporalmente no disponibles</h2><p>La tienda aún no tiene paquetes publicados para este juego.</p></div>
+      {% endfor %}
+    </div>
+  </section>
+</main>
+{{ product_payload|json_script:"component-data" }}
+{% endblock %}

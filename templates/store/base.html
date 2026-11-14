@@ -25,6 +25,7 @@
   <nav class="main-nav"><div class="wrap nav-inner">
     <a href="{% url 'store:home' %}">Inicio</a>
     {% for value,label in departments %}{% if value %}<a href="{% url 'store:home' %}?departamento={{ value }}">{{ label }}</a>{% endif %}{% endfor %}
+    <a href="{% url 'store:recharges' %}">Recargas</a>
     <a href="{% url 'store:home' %}?ofertas=1" class="nav-sale">Ofertas</a>
     <a href="{% url 'store:compare' %}" data-compare-link>Comparador <span data-compare-count>0</span></a>
     <a href="{% url 'store:home' %}#configurador">Configurar PC</a>
@@ -35,7 +36,7 @@
 <footer class="site-footer">
   <div class="wrap footer-grid">
     <div><a class="brand brand-light" href="{% url 'store:home' %}"><span class="brand-mark">S</span><span><b>{{ config.name|default:"SENKAIMON REBORN" }}</b><small>TECNOLOGÍA Y GAMING</small></span></a><p class="footer-copy">{{ config.about|default:"Tecnología seleccionada, asesoría cercana y una compra clara desde el primer mensaje." }}</p></div>
-    <div><h3>Explora</h3><a href="{% url 'store:home' %}?departamento=components">Componentes</a><a href="{% url 'store:home' %}?departamento=peripherals">Periféricos</a><a href="{% url 'store:home' %}?departamento=gaming">Gaming y recargas</a><a href="{% url 'store:home' %}?departamento=keys">Keys digitales</a></div>
+    <div><h3>Explora</h3>{% for value,label in departments %}{% if value %}<a href="{% url 'store:home' %}?departamento={{ value }}">{{ label }}</a>{% endif %}{% endfor %}<a href="{% url 'store:recharges' %}">Recargas de juegos</a></div>
     <div><h3>Información</h3><a href="{% url 'store:terms' %}">Términos y condiciones</a><a href="{% url 'store:warranty' %}">Garantía</a><a href="mailto:{{ config.email }}">{{ config.email|default:"Escríbenos" }}</a>{% if config.hours %}<p>{{ config.hours }}</p>{% endif %}</div>
     <div><h3>Atención directa</h3><p>¿Tienes dudas antes de elegir? Te ayudamos a encontrar la opción adecuada para ti.</p>{% if config.whatsapp %}<a class="footer-cta" target="_blank" rel="noopener" href="https://wa.me/{{ config.whatsapp }}">Hablar por WhatsApp ↗</a>{% else %}<p class="muted">El canal de WhatsApp se configura desde el panel.</p>{% endif %}</div>
   </div>
@@ -46,6 +47,10 @@
   <ul id="cart-lines" class="cart-lines"></ul>
   <div class="cart-checkout"><p>Subtotal estimado <strong id="cart-total">$0.00</strong></p><label>Tu nombre<input id="order-name" maxlength="100" required placeholder="¿Cómo te llamas?"></label><label>Teléfono de contacto<input id="order-phone" type="tel" maxlength="24" required placeholder="+58 412 123 4567"></label><label>Correo (opcional)<input id="order-email" type="email" maxlength="254" placeholder="nombre@correo.com"></label><label>Observaciones (opcional)<textarea id="order-note" maxlength="400" rows="2" placeholder="Detalles adicionales"></textarea></label><button class="button button-green button-full" id="checkout">Registrar pedido y continuar por WhatsApp</button><small>El pedido queda pendiente de contacto y confirmación. Enviar el mensaje no confirma existencias, pago ni compra.</small></div>
 </aside>
+<dialog class="order-data-dialog" id="order-data-dialog" aria-labelledby="order-data-title">
+  <div class="order-data-heading"><div><span class="eyebrow">DATOS PARA TU PEDIDO</span><h2 id="order-data-title">Completa los datos del servicio</h2><p>Los datos se incluirán en tu solicitud y se revisarán antes de confirmar.</p></div><button class="icon-button" type="button" data-order-data-close aria-label="Cancelar">×</button></div>
+  <form id="order-data-form" autocomplete="off"><div class="order-data-fields" id="order-data-fields"></div><div class="order-data-actions"><button class="button button-quiet" type="button" data-order-data-close>Cancelar</button><button class="button button-green" type="submit">Continuar con el pedido</button></div></form>
+</dialog>
 <div class="scrim" data-close-cart></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 {% block scripts %}<script src="{% static 'store/site.js' %}" defer></script>{% endblock %}

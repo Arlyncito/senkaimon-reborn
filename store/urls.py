@@ -22,6 +22,9 @@ urlpatterns = [
     path("clientes/pedido/<int:order_id>/", views.customer_detail, name="customer_detail"),
     path("reportes/", views.manage_reports, name="reports"),
     path("promociones/", views.manage_promotions, name="promotions"),
+    path("juegos/", views.manage_recharge_games, name="recharge_games"),
+    path("juegos/nuevo/", views.edit_recharge_game, name="recharge_game_create"),
+    path("juegos/<int:pk>/editar/", views.edit_recharge_game, name="recharge_game_edit"),
     path("roles/", views.manage_admin_roles, name="roles"),
     path(
         "api/departamentos/categorias/",

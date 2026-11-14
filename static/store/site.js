@@ -128,12 +128,27 @@
     const lines = $("#cart-lines");
     if (lines) {
       lines.innerHTML = cart.length
-        ? cart.map((line) => `<li class="cart-line">
-            <div><b>${escapeHtml(line.name)}</b><small>${escapeHtml(line.sku || "")}</small>
-              ${Object.entries(line.data || {}).map(([key, value]) => `<small>${escapeHtml(key)}: ${escapeHtml(value)}</small>`).join("")}
-              <div class="cart-line-controls"><button data-quantity="${line.id}" data-change="-1" aria-label="Disminuir cantidad">−</button><span>${line.quantity}</span><button data-quantity="${line.id}" data-change="1" aria-label="Aumentar cantidad">+</button><button class="remove-line" data-remove="${line.id}">Eliminar</button></div>
-            </div><strong>${money(line.price * line.quantity)}</strong>
-          </li>`).join("")
+        ? cart.map((line, index) => {
+          const unitPrice = Number(line.price || 0);
+          const originalPrice = Number(line.originalPrice || unitPrice);
+          const image = line.image
+            ? `<img src="${escapeHtml(line.image)}" alt="${escapeHtml(line.name)}" loading="lazy">`
+            : '<span class="cart-line-image-placeholder" aria-hidden="true">SR</span>';
+          const details = Object.entries(line.data || {}).map(([key, value]) =>
+            `<small>${escapeHtml(key)}: ${escapeHtml(value)}</small>`
+          ).join("");
+          const discount = originalPrice > unitPrice
+            ? `<small class="cart-line-discount">Ahorras ${money((originalPrice - unitPrice) * line.quantity)}</small>`
+            : "";
+          return `<li class="cart-line">
+            <div class="cart-line-main">${image}<div class="cart-line-copy">
+              <b>${escapeHtml(line.name)}</b><small>${escapeHtml(line.sku || "")}</small>
+              <small>${escapeHtml(line.availability || (line.stock ? "Disponible" : "No disponible"))}</small>
+              ${details}
+              <div class="cart-line-controls"><button data-quantity-index="${index}" data-change="-1" aria-label="Disminuir cantidad de ${escapeHtml(line.name)}">−</button><span>${line.quantity}</span><button data-quantity-index="${index}" data-change="1" aria-label="Aumentar cantidad de ${escapeHtml(line.name)}">+</button><button class="remove-line" data-remove-index="${index}" aria-label="Eliminar ${escapeHtml(line.name)}">Eliminar</button></div>
+            </div></div><div class="cart-line-pricing"><strong>${money(unitPrice * line.quantity)}</strong><small>${money(unitPrice)} c/u</small>${discount}</div>
+          </li>`;
+        }).join("")
         : '<li class="empty-state"><p>Tu bolsa está vacía.</p><button class="button button-dark" data-close-cart>Volver a la tienda</button></li>';
     }
     const count = cart.reduce((sum, line) => sum + line.quantity, 0);
@@ -150,6 +165,73 @@
     else cart.push({ ...product, quantity: 1, data });
     renderCart();
     notify(`${product.name} se agregó a tu bolsa.`);
+  }
+
+  function collectOrderFields(lines) {
+    const pendingFields = [];
+    lines.forEach((line, lineIndex) => {
+      const product = cardProduct(line.id);
+      const fields = product?.order_fields?.length
+        ? product.order_fields
+        : (product?.required || []).map((field) => ({
+          key: field, label: field, type: "text", required: true, options: [],
+        }));
+      fields.forEach((field) => {
+        if (!Object.hasOwn(line.data, field.key)) {
+          pendingFields.push({ line, lineIndex, field });
+        }
+      });
+    });
+    if (!pendingFields.length) return Promise.resolve(true);
+
+    const dialog = $("#order-data-dialog");
+    const form = $("#order-data-form");
+    const container = $("#order-data-fields");
+    if (!dialog || !form || !container) {
+      notify("No se pudieron abrir los campos de datos del pedido.");
+      return Promise.resolve(false);
+    }
+
+    container.innerHTML = pendingFields.map(({ line, lineIndex, field }) => {
+      const name = `line-${lineIndex}-${field.key}`;
+      const inputId = `order-data-${lineIndex}-${field.key}`;
+      const required = field.required ? " required" : "";
+      let control;
+      if (field.type === "choice" || field.type === "boolean") {
+        const options = field.type === "boolean"
+          ? [{ value: "true", label: "Sí" }, { value: "false", label: "No" }]
+          : (field.options || []).map((option) => ({ value: option, label: option }));
+        control = `<select id="${escapeHtml(inputId)}" name="${escapeHtml(name)}"${required}><option value="">Selecciona</option>${options.map((option) => `<option value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</option>`).join("")}</select>`;
+      } else {
+        const type = field.type === "number" ? 'type="number" min="0" step="any"' : 'type="text" maxlength="160"';
+        control = `<input id="${escapeHtml(inputId)}" name="${escapeHtml(name)}" ${type}${required}>`;
+      }
+      return `<label class="order-data-field" for="${escapeHtml(inputId)}"><span>${escapeHtml(field.label)}${field.required ? " · Obligatorio" : " · Opcional"}</span><small>${escapeHtml(line.name)}</small>${control}${field.help_text ? `<small>${escapeHtml(field.help_text)}</small>` : ""}</label>`;
+    }).join("");
+
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        resolve(value);
+      };
+      dialog.addEventListener("close", () => finish(false), { once: true });
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const values = new FormData(form);
+        pendingFields.forEach(({ line, lineIndex, field }) => {
+          const value = String(values.get(`line-${lineIndex}-${field.key}`) || "").trim();
+          if (value) line.data[field.key] = value;
+        });
+        finish(true);
+        dialog.close();
+      }, { once: true });
+      $$("[data-order-data-close]", dialog).forEach((button) => {
+        button.addEventListener("click", () => dialog.close(), { once: true });
+      });
+      dialog.showModal();
+    });
   }
 
   function escapeHtml(value) {
@@ -264,6 +346,29 @@
     });
   }
 
+  const filterDialog = $("#catalog-filter-dialog");
+  const openFilterButton = $("[data-open-filters]");
+  openFilterButton?.addEventListener("click", () => {
+    if (filterDialog && !filterDialog.open) filterDialog.showModal();
+  });
+  filterDialog?.querySelector("[data-close-filters]")?.addEventListener("click", () => {
+    filterDialog.close();
+  });
+  filterDialog?.addEventListener("click", (event) => {
+    if (event.target === filterDialog) filterDialog.close();
+  });
+  filterDialog?.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    filterDialog.close();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && filterDialog?.open) {
+      event.preventDefault();
+      filterDialog.close();
+    }
+  }, true);
+  filterDialog?.addEventListener("close", () => openFilterButton?.focus());
+
   const filterForm = $("#catalog-filters");
   function buildFilterUrl() {
     if (!filterForm) return "";
@@ -327,6 +432,7 @@
   filterForm?.addEventListener("submit", (event) => {
     event.preventDefault();
     loadCatalog(buildFilterUrl());
+    filterDialog?.close();
   });
   filterForm?.addEventListener("change", (event) => {
     if (event.target.name === "departamento" || event.target.name === "categoria") {
@@ -443,49 +549,7 @@
   async function checkout() {
     if (!cart.length) return notify("Agrega algún producto a tu bolsa primero.");
     const pending = cart.map((line) => ({ ...line, data: { ...(line.data || {}) } }));
-    for (const line of pending) {
-      const product = cardProduct(line.id);
-      const fields = product?.order_fields?.length
-        ? product.order_fields
-        : (product?.required || []).map((field) => ({
-          key: field, label: field, type: "text", required: true, options: [],
-        }));
-      for (const field of fields) {
-        if (Object.hasOwn(line.data, field.key)) continue;
-        const options = field.type === "choice"
-          ? `\n${(field.options || []).map((option, index) => `${index + 1}. ${option}`).join("\n")}`
-          : field.type === "boolean" ? "\nResponde Sí o No." : "";
-        let value = window.prompt(
-          `${field.label}${field.required ? " (obligatorio)" : " (opcional)"} para ${line.name}${options}:`
-        );
-        if (value === null) {
-          if (field.required) return notify(`Completa «${field.label}» para continuar.`);
-          continue;
-        }
-        value = value.trim();
-        if (!value && field.required) return notify(`Hace falta completar «${field.label}».`);
-        if (!value) continue;
-        if (field.type === "choice") {
-          const index = Number(value);
-          if (Number.isInteger(index) && index >= 1 && index <= field.options.length) {
-            value = field.options[index - 1];
-          } else if (!(field.options || []).includes(value)) {
-            return notify(`Selecciona una opción válida para «${field.label}».`);
-          }
-        } else if (field.type === "boolean") {
-          const normalized = value.toLowerCase();
-          if (["sí", "si", "yes", "true"].includes(normalized)) value = true;
-          else if (["no", "false"].includes(normalized)) value = false;
-          else return notify(`Responde Sí o No en «${field.label}».`);
-        } else if (field.type === "number") {
-          if (!/^\d+(?:[.,]\d+)?$/.test(value)) {
-            return notify(`Ingresa un número válido para «${field.label}».`);
-          }
-          value = value.replace(",", ".");
-        }
-        line.data[field.key] = value;
-      }
-    }
+    if (!(await collectOrderFields(pending))) return;
 
     const customer = $("#order-name")?.value.trim() || "";
     const contactPhone = $("#order-phone")?.value.trim() || "";
@@ -607,6 +671,10 @@
       if (items) items.innerHTML = result.items.length
         ? result.items.map((item) => `<p><span>${escapeHtml(item.role_label)} · ${escapeHtml(item.name)}</span><b>${money(item.price)}</b></p>`).join("")
         : "<p>Selecciona componentes para ver el resumen.</p>";
+      const visualItems = $("#builder-visual-items");
+      if (visualItems) visualItems.innerHTML = result.items.length
+        ? result.items.map((item) => `<div class="builder-visual-item"><span>${escapeHtml(item.role_label)}</span><b>${escapeHtml(item.name)}</b></div>`).join("")
+        : "<p>Selecciona componentes para verlos aquí.</p>";
       $("#builder-total").textContent = money(result.total);
       const compatibility = result.compatibility;
       const status = $("#builder-compatibility-status");
@@ -837,16 +905,20 @@
         window.prompt("Copia este enlace:", url.toString());
       }
     }
-    if (target.matches("[data-quantity]")) {
-      const line = cart.find((item) => item.id === Number(target.dataset.quantity));
+    if (target.matches("[data-quantity-index]")) {
+      const line = cart[Number(target.dataset.quantityIndex)];
       if (line) {
-        line.quantity += Number(target.dataset.change);
-        if (line.quantity < 1) cart = cart.filter((item) => item !== line);
+        const change = Number(target.dataset.change);
+        if (change > 0 && line.quantity >= 99) {
+          return notify("El máximo por línea es de 99 unidades.");
+        }
+        line.quantity += change;
+        if (line.quantity < 1) cart.splice(Number(target.dataset.quantityIndex), 1);
         renderCart();
       }
     }
-    if (target.matches("[data-remove]")) {
-      cart = cart.filter((line) => line.id !== Number(target.dataset.remove));
+    if (target.matches("[data-remove-index]")) {
+      cart.splice(Number(target.dataset.removeIndex), 1);
       renderCart();
     }
     if (target.matches("#checkout")) checkout();

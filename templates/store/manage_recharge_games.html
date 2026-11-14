@@ -1,0 +1,10 @@
+{% extends "store/admin_base.html" %}
+{% block title %}Juegos y recargas · SENKAIMON{% endblock %}
+{% block admin_content %}
+<div class="admin-welcome"><div><span class="eyebrow">CATÁLOGO DIGITAL</span><h1>Juegos y recargas</h1><p>Administra juegos, datos solicitados y paquetes. El precio y las existencias se mantienen en el producto asociado.</p></div><a class="button button-green" href="{% url 'store_admin:recharge_game_create' %}">Agregar juego</a></div>
+<form class="admin-search-form" method="get" role="search"><label class="sr-only" for="game-search">Buscar juegos</label><input id="game-search" name="q" value="{{ query }}" placeholder="Buscar juego"><button class="button button-dark">Buscar</button></form>
+<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Juego</th><th>Estado</th><th>Paquetes</th><th>Campos requeridos</th><th>Acción</th></tr></thead><tbody>
+{% for game in games %}<tr><td><strong>{{ game.name }}</strong><small>{{ game.description|truncatechars:90 }}</small></td><td>{{ game.active|yesno:"Disponible,Oculto" }}{% if game.featured %} · Destacado{% endif %}</td><td>{{ game.package_count }}</td><td>{{ game.field_count }}</td><td><a class="button button-quiet" href="{% url 'store_admin:recharge_game_edit' game.pk %}">Editar juego</a></td></tr>
+{% empty %}<tr><td colspan="5"><div class="admin-empty-state">Todavía no hay juegos configurados. Agrega uno para administrar sus campos y paquetes.</div></td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

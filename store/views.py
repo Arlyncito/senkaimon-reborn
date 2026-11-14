@@ -39,6 +39,9 @@ from .forms import (
     ProductImageForm,
     ProductImageFormSet,
     PromotionForm,
+    RechargeGameForm,
+    RechargeGameFieldFormSet,
+    RechargePackageFormSet,
     ReviewForm,
     ReviewVerificationForm,
     StoreSettingsForm,
@@ -59,6 +62,9 @@ from .models import (
     ProductOrderField,
     ProductImage,
     ProductCondition,
+    RechargeGame,
+    RechargeGameField,
+    RechargePackage,
     Review,
     ReviewModerationEvent,
     StoreSettings,
@@ -141,6 +147,32 @@ def _serialize_product(product):
     }
 
 
+def _set_product_card_specs(products):
+    products = list(products)
+    category_ids = {
+        category_id
+        for product in products
+        for category_id in (product.category_id, product.category.parent_id)
+        if category_id
+    }
+    labels = {}
+    for specification in CategorySpecification.objects.filter(
+        category_id__in=category_ids
+    ).order_by("category__parent_id", "position", "label"):
+        labels.setdefault(specification.key, specification.label)
+    for product in products:
+        specs = product.specs if isinstance(product.specs, dict) else {}
+        product.card_specs = [
+            (
+                labels[key],
+                "Sí" if value is True else "No" if value is False else value,
+            )
+            for key, value in specs.items()
+            if key in labels and value is not None and value != ""
+        ][:2]
+    return products
+
+
 def superuser_required(view):
     @wraps(view)
     @login_required
@@ -188,6 +220,8 @@ def home(request):
     filter_errors = []
     products = Product.objects.filter(
         active=True, department__active=True, category__active=True
+    ).filter(
+        recharge_package__isnull=True
     ).select_related(
         "category", "category__parent", "department", "condition_status",
         "availability_status",
@@ -208,8 +242,11 @@ def home(request):
     minimum, maximum = request.GET.get("min", "")[:24], request.GET.get("max", "")[:24]
     ordering = request.GET.get("orden", "")[:20]
 
-    if department and Department.objects.filter(code=department, active=True).exists():
-        products = products.filter(department__code=department)
+    selected_department_object = Department.objects.filter(
+        code=department, active=True
+    ).first() if department else None
+    if selected_department_object:
+        products = products.filter(department=selected_department_object)
     elif department:
         products = products.none()
         filter_errors.append("El departamento seleccionado no está disponible.")
@@ -219,7 +256,23 @@ def home(request):
             slug=category_slug, active=True, department__active=True
         ).select_related("parent", "department").first()
         if selected_category:
-            products = products.filter(category_id=selected_category.pk)
+            if (
+                selected_department_object
+                and selected_category.department_id != selected_department_object.pk
+            ):
+                products = products.none()
+                filter_errors.append(
+                    "La categoría seleccionada no pertenece al departamento elegido."
+                )
+            else:
+                selected_category_ids = [selected_category.pk]
+                if not selected_category.parent_id:
+                    selected_category_ids.extend(
+                        selected_category.children.filter(active=True).values_list(
+                            "pk", flat=True
+                        )
+                    )
+                products = products.filter(category_id__in=selected_category_ids)
         else:
             products = products.none()
             filter_errors.append("La categoría seleccionada no está disponible.")
@@ -391,28 +444,121 @@ def home(request):
     page_obj = Paginator(products, 16).get_page(request.GET.get("page"))
     config = StoreSettings.current()
     categories = Category.objects.filter(
-        active=True, department__active=True
-    ).select_related("parent", "department")
-    filter_categories = Category.objects.filter(
-        active=True, department__active=True, products__active=True
+        active=True, department__active=True,
+        products__active=True, products__recharge_package__isnull=True,
     ).select_related("parent", "department").distinct()
-    if selected_category and not filter_categories.filter(pk=selected_category.pk).exists():
-        filter_categories = Category.objects.filter(
-            Q(active=True, department__active=True, products__active=True)
-            | Q(pk=selected_category.pk)
-        ).select_related("parent", "department").distinct()
-    featured = Product.objects.filter(
+    category_options = Q(
+        active=True,
+        department__active=True,
+        products__active=True,
+        products__recharge_package__isnull=True,
+    )
+    if selected_department_object:
+        category_options &= Q(department=selected_department_object)
+    if selected_category:
+        category_options |= Q(pk=selected_category.pk)
+    filter_categories = Category.objects.filter(category_options).select_related(
+        "parent", "department"
+    ).distinct()
+    show_home_sections = bool(
+        not department and not selected_category and not search
+        and not discounted and not request.GET.get("favoritos")
+    )
+    home_offers = []
+    featured_brands = []
+    if show_home_sections:
+        home_offers = list(Product.objects.filter(
+            active=True,
+            department__active=True,
+            category__active=True,
+            recharge_package__isnull=True,
+        ).filter(
+            _active_sale_at_filter(sale_check_time)
+        ).annotate(
+            discount_percent_value=ExpressionWrapper(
+                (F("price") - F("sale_price")) * Value(100.0) / F("price"),
+                output_field=DecimalField(max_digits=5, decimal_places=2),
+            )
+        ).select_related(
+            "category", "category__parent", "department", "condition_status",
+            "availability_status",
+        ).prefetch_related(
+            Prefetch("images", queryset=ProductImage.objects.order_by("position", "pk")),
+            Prefetch("order_fields", queryset=ProductOrderField.objects.order_by("position", "pk")),
+        ).order_by("-discount_percent_value", "name")[:4])
+        featured_brands = list(Product.objects.filter(
+            active=True,
+            department__active=True,
+            category__active=True,
+            recharge_package__isnull=True,
+        ).exclude(
+            brand=""
+        ).values("brand").annotate(
+            product_count=Count("pk")
+        ).order_by("-product_count", "brand")[:6])
+
+    featured_products = Product.objects.filter(
         active=True, featured=True, department__active=True, category__active=True
+    ).filter(
+        recharge_package__isnull=True
     ).select_related(
         "category", "category__parent", "department", "condition_status",
         "availability_status",
     ).prefetch_related(
         Prefetch("images", queryset=ProductImage.objects.order_by("position", "pk")),
         Prefetch("order_fields", queryset=ProductOrderField.objects.order_by("position", "pk")),
-    )[:4]
-    payload_products = list(page_obj.object_list) + [
-        item for item in featured if item.pk not in {product.pk for product in page_obj.object_list}
-    ]
+    )
+    home_offer_ids = [product.pk for product in home_offers]
+    if home_offer_ids:
+        featured_products = featured_products.exclude(pk__in=home_offer_ids)
+    featured = list(featured_products[:4])
+    latest_products = []
+    best_sellers = []
+    if show_home_sections:
+        best_sellers = list(Product.objects.filter(
+            active=True, department__active=True, category__active=True,
+            recharge_package__isnull=True,
+            order_lines__order__status__in=(
+                Order.Status.CONFIRMED,
+                Order.Status.PREPARING,
+                Order.Status.IN_PROCESS,
+                Order.Status.COMPLETED,
+            ),
+        ).exclude(
+            pk__in=[product.pk for product in featured] + home_offer_ids
+        ).annotate(
+            units_sold=Sum("order_lines__quantity"),
+            latest_sale=Max("order_lines__order__created_at"),
+        ).select_related(
+            "category", "category__parent", "department", "condition_status",
+            "availability_status",
+        ).prefetch_related(
+            Prefetch("images", queryset=ProductImage.objects.order_by("position", "pk")),
+            Prefetch("order_fields", queryset=ProductOrderField.objects.order_by("position", "pk")),
+        ).order_by("-units_sold", "-latest_sale", "name")[:4])
+        latest_products = list(Product.objects.filter(
+            active=True, department__active=True, category__active=True,
+            recharge_package__isnull=True,
+        ).exclude(
+            pk__in=[
+                product.pk for product in featured + best_sellers + home_offers
+            ]
+        ).select_related(
+            "category", "category__parent", "department", "condition_status",
+            "availability_status",
+        ).prefetch_related(
+            Prefetch("images", queryset=ProductImage.objects.order_by("position", "pk")),
+            Prefetch("order_fields", queryset=ProductOrderField.objects.order_by("position", "pk")),
+        ).order_by("-created_at", "name")[:4])
+    all_card_products = (
+        list(page_obj.object_list) + featured + home_offers
+        + latest_products + best_sellers
+    )
+    _set_product_card_specs(all_card_products)
+    card_product_by_id = {}
+    for product in all_card_products:
+        card_product_by_id.setdefault(product.pk, product)
+    payload_products = list(card_product_by_id.values())
     product_payload = [_serialize_product(product) for product in payload_products]
     pagination_parameters = request.GET.copy()
     pagination_parameters.pop("page", None)
@@ -424,6 +570,8 @@ def home(request):
     } for specification in category_specifications if facet_values[specification.key]]
     catalog_products = Product.objects.filter(
         active=True, department__active=True, category__active=True
+    ).filter(
+        recharge_package__isnull=True
     )
     if department:
         catalog_products = catalog_products.filter(department__code=department)
@@ -434,7 +582,8 @@ def home(request):
     ).values_list("brand", flat=True).distinct().order_by("brand")
     filter_departments = [("", "Todos")] + list(
         Department.objects.filter(
-            active=True, products__active=True, products__category__active=True
+            active=True, products__active=True, products__category__active=True,
+            products__recharge_package__isnull=True,
         ).distinct().values_list("code", "name")
     )
     if department and Department.objects.filter(code=department, active=True).exists() and not any(
@@ -462,20 +611,47 @@ def home(request):
         active=True, department__active=True, category__active=True,
     ).filter(
         _active_sale_at_filter(sale_check_time)
+    ).filter(
+        recharge_package__isnull=True
     ).exists()
     context = {
         "config": config,
         "departments": department_options(),
+        "department_cards": Department.objects.filter(active=True).order_by(
+            "position", "name"
+        ),
         "categories": categories,
         "filter_categories": filter_categories,
         "products": page_obj.object_list,
         "page_obj": page_obj,
         "featured": featured,
+        "home_offers": home_offers,
+        "featured_brands": featured_brands,
+        "latest_products": latest_products,
+        "best_sellers": best_sellers,
+        "recharge_games": RechargeGame.objects.filter(
+            active=True,
+            packages__active=True,
+            packages__product__active=True,
+            packages__product__department__active=True,
+            packages__product__category__active=True,
+        ).distinct().order_by("-featured", "position", "name").prefetch_related(
+            Prefetch(
+                "packages",
+                queryset=RechargePackage.objects.filter(
+                    active=True,
+                    product__active=True,
+                    product__department__active=True,
+                    product__category__active=True,
+                ).select_related("product", "product__availability_status"),
+            )
+        )[:4],
         "brands": available_brands,
         "filter_departments": filter_departments,
         "availability_statuses": availability_statuses,
         "condition_statuses": condition_statuses,
         "selected_department": department,
+        "selected_department_object": selected_department_object,
         "selected_category": category_slug,
         "selected_category_object": selected_category,
         "selected_brand": brand,
@@ -518,6 +694,14 @@ def product_detail(request, slug):
         ),
         slug=slug, active=True, category__active=True, department__active=True,
     )
+    try:
+        recharge_package = product.recharge_package
+    except RechargePackage.DoesNotExist:
+        recharge_package = None
+    if recharge_package:
+        if recharge_package.active and recharge_package.game.active:
+            return redirect("store:recharge_game", slug=recharge_package.game.slug)
+        raise Http404
     uploaded_images = list(product.images.all())
     primary_image = next(
         (image for image in uploaded_images if image.is_primary), None
@@ -590,6 +774,93 @@ def product_detail(request, slug):
             for rating in range(5, 0, -1)
         ],
         "review_form": ReviewForm(initial={"product": product.pk}),
+    })
+
+
+@require_GET
+def recharge_games(request):
+    games = RechargeGame.objects.filter(
+        active=True,
+        packages__active=True,
+        packages__product__active=True,
+        packages__product__department__active=True,
+        packages__product__category__active=True,
+    ).distinct().order_by("-featured", "position", "name").prefetch_related(
+        Prefetch(
+            "packages",
+            queryset=RechargePackage.objects.filter(
+                active=True,
+                product__active=True,
+                product__department__active=True,
+                product__category__active=True,
+            ).select_related("product", "product__availability_status"),
+        )
+    )
+    query = request.GET.get("q", "").strip()[:100]
+    if query:
+        games = games.filter(Q(name__icontains=query) | Q(description__icontains=query))
+    return render(request, "store/recharge_games.html", {
+        "config": StoreSettings.current(),
+        "departments": department_options(),
+        "games": games,
+        "search": query,
+    })
+
+
+@require_GET
+def recharge_game(request, slug):
+    game = get_object_or_404(
+        RechargeGame.objects.filter(
+            active=True,
+            packages__active=True,
+            packages__product__active=True,
+            packages__product__department__active=True,
+            packages__product__category__active=True,
+        ).prefetch_related(
+            Prefetch(
+                "order_fields",
+                queryset=RechargeGameField.objects.order_by("position", "pk"),
+            ),
+            Prefetch(
+                "packages",
+                queryset=RechargePackage.objects.filter(
+                    active=True,
+                    product__active=True,
+                    product__department__active=True,
+                    product__category__active=True,
+                ).select_related(
+                    "product", "product__department", "product__category",
+                    "product__availability_status",
+                ).prefetch_related(
+                    "product__order_fields",
+                    Prefetch(
+                        "product__images",
+                        queryset=ProductImage.objects.order_by("position", "pk"),
+                    )
+                ),
+            ),
+        ),
+        slug=slug,
+    )
+    packages = list(game.packages.all())
+    product_payload = []
+    for package in packages:
+        serialized = _serialize_product(package.product)
+        serialized["order_fields"] = [{
+            "key": field.key,
+            "label": field.label,
+            "type": field.field_type,
+            "required": field.required,
+            "options": field.options if isinstance(field.options, list) else [],
+            "help_text": field.help_text,
+        } for field in game.order_fields.all()]
+        product_payload.append(serialized)
+    return render(request, "store/recharge_game.html", {
+        "config": StoreSettings.current(),
+        "departments": department_options(),
+        "game": game,
+        "packages": packages,
+        "product_payload": product_payload,
     })
 
 
@@ -684,7 +955,7 @@ def _public_products_by_ids(product_ids):
 
 def favorite_list(request):
     product_ids, error = _requested_product_ids(request.GET.get("ids", ""), 100)
-    products = _public_products_by_ids(product_ids)
+    products = _set_product_card_specs(_public_products_by_ids(product_ids))
     found_ids = {product.pk for product in products}
     missing_count = len(set(product_ids) - found_ids)
     config = StoreSettings.current()
@@ -1014,6 +1285,11 @@ def create_order(request):
     ).select_related(
         "availability_status"
     ).prefetch_related("order_fields").in_bulk()
+    recharge_packages = RechargePackage.objects.filter(
+        product_id__in=product_ids
+    ).select_related("game").prefetch_related("game__order_fields").in_bulk(
+        field_name="product_id"
+    )
     quantities_by_product = {}
     clean_items = []
     for item in items:
@@ -1022,7 +1298,14 @@ def create_order(request):
             quantity = int(item.get("quantity", 0))
         except (ValueError, TypeError):
             quantity = 0
-        if product is None or not product.is_available or not 1 <= quantity <= 99:
+        package = recharge_packages.get(product.pk) if product else None
+        if (
+            product is None or not product.is_available or not 1 <= quantity <= 99
+            or (
+                package is not None
+                and (not package.active or not package.game.active)
+            )
+        ):
             return JsonResponse({"error": "Revisa la disponibilidad y cantidad de tus productos."}, status=400)
         if isinstance(item.get("quantity"), bool) or str(item.get("quantity", "")).strip() != str(quantity):
             return JsonResponse({"error": "La cantidad debe ser un entero positivo."}, status=400)
@@ -1032,6 +1315,9 @@ def create_order(request):
             return JsonResponse({"error": "Los datos del servicio no tienen un formato válido."}, status=400)
 
         definitions = [{
+            "key": field.key, "label": field.label, "type": field.field_type,
+            "required": field.required, "options": field.options,
+        } for field in package.game.order_fields.all()] if package else [{
             "key": field.key, "label": field.label, "type": field.field_type,
             "required": field.required, "options": field.options,
         } for field in product.order_fields.all()]
@@ -1616,6 +1902,57 @@ def _recent_admin_activity(roles):
                 "url": reverse("store_admin:reviews"),
             })
     return sorted(entries, key=lambda item: item["at"], reverse=True)[:12]
+
+
+@superuser_required
+def manage_recharge_games(request):
+    query = request.GET.get("q", "").strip()[:100]
+    games = RechargeGame.objects.annotate(
+        package_count=Count("packages", distinct=True),
+        field_count=Count("order_fields", distinct=True),
+    )
+    if query:
+        games = games.filter(Q(name__icontains=query) | Q(description__icontains=query))
+    return render(request, "store/manage_recharge_games.html", {
+        "games": games,
+        "query": query,
+    })
+
+
+@superuser_required
+def edit_recharge_game(request, pk=None):
+    game = get_object_or_404(RechargeGame, pk=pk) if pk else RechargeGame()
+    form = RechargeGameForm(
+        request.POST or None, request.FILES or None, instance=game
+    )
+    fields_formset = RechargeGameFieldFormSet(
+        request.POST or None, instance=game, prefix="fields"
+    )
+    packages_formset = RechargePackageFormSet(
+        request.POST or None, instance=game, prefix="packages"
+    )
+    if request.method == "POST" and form.is_valid() and (
+        fields_formset.is_valid() and packages_formset.is_valid()
+    ):
+        with transaction.atomic():
+            game = form.save()
+            fields_formset.instance = game
+            packages_formset.instance = game
+            fields_formset.save()
+            packages_formset.save()
+        messages.success(request, "Juego, campos y paquetes guardados.")
+        return redirect("store_admin:recharge_game_edit", pk=game.pk)
+    related_orders = Order.objects.filter(
+        lines__product_id__in=game.packages.values("product_id")
+    ).distinct().order_by("-created_at")[:10] if game.pk else Order.objects.none()
+    return render(request, "store/manage_recharge_game_form.html", {
+        "form": form,
+        "fields_formset": fields_formset,
+        "packages_formset": packages_formset,
+        "game": game,
+        "related_orders": related_orders,
+        "title": "Editar juego y recargas" if game.pk else "Nuevo juego y recargas",
+    })
 
 
 @admin_roles_required(*ADMIN_ROLES)

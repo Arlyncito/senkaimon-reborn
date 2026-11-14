@@ -15,7 +15,14 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .forms import CategoryForm, ProductForm, ProductImageForm
+from .forms import (
+    CategoryForm,
+    CategorySpecificationForm,
+    DepartmentForm,
+    ProductForm,
+    ProductImageForm,
+    ProductOrderFieldForm,
+)
 from .access import ADMIN_ROLES, ensure_admin_groups
 from .models import (
     AdminNotification,
@@ -31,6 +38,9 @@ from .models import (
     ProductImage,
     ProductOrderField,
     ProductCondition,
+    RechargeGame,
+    RechargeGameField,
+    RechargePackage,
     Review,
     ReviewModerationEvent,
     StoreSettings,
@@ -71,11 +81,111 @@ class StorefrontTests(TestCase):
         )
 
     def test_homepage_shows_catalog_and_real_discount(self):
+        self.product.featured = True
+        self.product.save(update_fields=("featured",))
+        order = Order.objects.create(
+            reference="SR-HOMEOFFER", total=Decimal("400.00"),
+            status=Order.Status.CONFIRMED,
+        )
+        OrderLineItem.objects.create(
+            order=order, product=self.product, product_name=self.product.name,
+            sku=self.product.sku, quantity=4, unit_price=Decimal("100.00"),
+            subtotal=Decimal("400.00"),
+        )
         response = self.client.get(reverse("store:home"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "CPU de prueba")
         self.assertContains(response, "−20%")
+        self.assertEqual(response.context["home_offers"], [self.product])
+        self.assertEqual(response.context["featured"], [])
+        self.assertEqual(response.context["best_sellers"], [])
+        self.assertEqual(
+            response.context["featured_brands"],
+            [{"brand": "Marca", "product_count": 1}],
+        )
+        self.assertContains(response, "OFERTA ACTIVA")
+        self.assertContains(response, "Ofertas destacadas")
+        self.assertContains(response, "Marcas destacadas")
         self.assertContains(response, "Explora por departamento")
+
+    def test_homepage_lists_unique_categories_and_all_active_departments(self):
+        Product.objects.create(
+            name="Segundo CPU",
+            department=self.category.department,
+            category=self.category,
+            price=Decimal("120.00"),
+            availability_status=AvailabilityStatus.objects.get(code="available"),
+        )
+
+        response = self.client.get(reverse("store:home"))
+
+        self.assertEqual(
+            [department.code for department in response.context["department_cards"]],
+            list(Department.objects.filter(active=True).order_by("position", "name").values_list("code", flat=True)),
+        )
+        self.assertEqual(
+            [category.pk for category in response.context["categories"]],
+            [self.category.pk],
+        )
+        self.assertEqual(response.content.count(b'data-department-card="'), Department.objects.filter(active=True).count())
+
+    def test_parent_category_catalog_includes_child_products_and_breadcrumbs(self):
+        department = self.category.department
+        parent = Category.objects.get(name="Almacenamiento", department=department)
+        child = Category.objects.get(name="SSD NVMe", department=department)
+        parent.description = "Unidades de almacenamiento para tu equipo."
+        parent.save(update_fields=("description",))
+        child_product = Product.objects.create(
+            name="SSD NVMe de prueba",
+            department=department,
+            category=child,
+            price=Decimal("70.00"),
+            availability_status=AvailabilityStatus.objects.get(code="available"),
+        )
+
+        response = self.client.get(reverse("store:home"), {
+            "departamento": department.code,
+            "categoria": parent.slug,
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list(response.context["products"]), [child_product])
+        self.assertEqual(response.context["results_count"], 1)
+        self.assertContains(response, "<h2>Almacenamiento</h2>")
+        self.assertContains(response, "Unidades de almacenamiento para tu equipo.")
+        self.assertContains(response, 'aria-current="page">Almacenamiento')
+
+        mismatched_filter = self.client.get(reverse("store:home"), {
+            "departamento": department.code,
+            "categoria": self.other_category.slug,
+        })
+        self.assertEqual(mismatched_filter.context["results_count"], 0)
+        self.assertIn(
+            "La categoría seleccionada no pertenece al departamento elegido.",
+            mismatched_filter.context["filter_errors"],
+        )
+
+    def test_homepage_uses_uploaded_department_artwork(self):
+        department = self.category.department
+        with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            department.image.save("components.png", uploaded_test_image(), save=True)
+
+            response = self.client.get(reverse("store:home"))
+
+            self.assertContains(response, f'src="{department.image.url}"')
+
+    def test_department_and_category_forms_limit_uploaded_artwork_size(self):
+        uploaded_image = SimpleUploadedFile(
+            "large.png",
+            b"x" * (8 * 1024 * 1024 + 1),
+            content_type="image/png",
+        )
+        for form_class in (DepartmentForm, CategoryForm):
+            with self.subTest(form=form_class.__name__):
+                form = form_class(files={"image": uploaded_image})
+                form.cleaned_data = {"image": uploaded_image}
+                with self.assertRaisesMessage(ValidationError, "8 MB o menos"):
+                    form.clean_image()
 
     def test_department_and_offer_filters_are_applied(self):
         response = self.client.get(reverse("store:home"), {"departamento": Department.DIGITAL})
@@ -90,12 +200,28 @@ class StorefrontTests(TestCase):
             0,
         )
 
+    def test_catalog_filters_are_available_in_a_modal_form(self):
+        response = self.client.get(reverse("store:home"))
+
+        self.assertContains(
+            response,
+            '<dialog class="filter-dialog" id="catalog-filter-dialog"',
+            html=False,
+        )
+        self.assertContains(response, "data-open-filters")
+        self.assertContains(response, "data-close-filters")
+        self.assertContains(response, 'id="catalog-filters"')
+        self.assertContains(response, 'name="disponibilidad"')
+
     def test_scheduled_and_expired_offers_are_not_publicly_discounted(self):
         now = timezone.now()
         self.product.sale_starts_at = now + timedelta(days=1)
         self.product.sale_ends_at = now + timedelta(days=3)
         self.product.save(update_fields=("sale_starts_at", "sale_ends_at"))
 
+        scheduled_home = self.client.get(reverse("store:home"))
+        self.assertEqual(scheduled_home.context["home_offers"], [])
+        self.assertNotContains(scheduled_home, "OFERTA ACTIVA")
         response = self.client.get(reverse("store:home"), {"ofertas": "1"})
 
         self.assertEqual(response.context["results_count"], 0)
@@ -107,6 +233,8 @@ class StorefrontTests(TestCase):
         self.product.sale_starts_at = now - timedelta(days=3)
         self.product.sale_ends_at = now - timedelta(days=1)
         self.product.save(update_fields=("sale_starts_at", "sale_ends_at"))
+        expired_home = self.client.get(reverse("store:home"))
+        self.assertEqual(expired_home.context["home_offers"], [])
         expired = self.client.get(reverse("store:home"), {"ofertas": "1"})
         self.assertEqual(expired.context["results_count"], 0)
         self.assertFalse(expired.context["has_discounts"])
@@ -116,8 +244,304 @@ class StorefrontTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "AM5")
         self.assertContains(response, "Núcleos")
-        self.assertContains(response, "La tienda aún no ha definido información de garantía")
+        self.assertNotContains(response, 'id="tab-description"')
+        self.assertNotContains(response, 'id="tab-warranty"')
+        self.assertNotContains(response, "La tienda aún no ha definido información de garantía")
         self.assertNotContains(response, "BORRADOR")
+
+    def test_product_detail_hides_all_empty_information_tabs(self):
+        self.product.specs = {}
+        self.product.save(update_fields=("specs",))
+
+        response = self.client.get(reverse("store:product_detail", args=[self.product.slug]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "data-product-tabs")
+
+    def test_description_is_the_initial_tab_when_it_exists(self):
+        self.product.description = "Descripción cargada desde el producto."
+        self.product.save(update_fields=("description",))
+
+        response = self.client.get(reverse("store:product_detail", args=[self.product.slug]))
+
+        self.assertContains(response, 'id="tab-description" aria-controls="panel-description" aria-selected="true"')
+        self.assertContains(response, 'id="panel-description" role="tabpanel" aria-labelledby="tab-description"')
+        self.assertContains(response, 'id="panel-specifications" role="tabpanel" aria-labelledby="tab-specifications" hidden')
+
+    def test_product_cards_only_show_specs_defined_for_their_category(self):
+        self.product.specs = {
+            "socket": "AM5", "cores": "8", "unconfigured_attribute": "No publicar",
+        }
+        self.product.save(update_fields=("specs",))
+
+        response = self.client.get(reverse("store:home"))
+
+        self.assertEqual(
+            response.context["products"][0].card_specs,
+            [("Socket", "AM5"), ("Núcleos", "8")],
+        )
+
+    def test_homepage_best_sellers_only_use_confirmed_order_data(self):
+        self.product.sale_price = None
+        self.product.save(update_fields=("sale_price",))
+        pending_order = Order.objects.create(
+            reference="SR-HOMEPENDING", total=Decimal("100.00"),
+            status=Order.Status.PENDING_CONTACT,
+        )
+        OrderLineItem.objects.create(
+            order=pending_order, product=self.product,
+            product_name=self.product.name, sku=self.product.sku,
+            quantity=20, unit_price=Decimal("100.00"),
+            subtotal=Decimal("2000.00"),
+        )
+        pending_response = self.client.get(reverse("store:home"))
+        self.assertEqual(pending_response.context["best_sellers"], [])
+        self.assertEqual(pending_response.context["home_offers"], [])
+
+        confirmed_order = Order.objects.create(
+            reference="SR-HOMECONFIRM", total=Decimal("80.00"),
+            status=Order.Status.CONFIRMED,
+        )
+        OrderLineItem.objects.create(
+            order=confirmed_order, product=self.product,
+            product_name=self.product.name, sku=self.product.sku,
+            quantity=2, unit_price=Decimal("100.00"),
+            subtotal=Decimal("160.00"),
+        )
+        confirmed_response = self.client.get(reverse("store:home"))
+
+        self.assertEqual(
+            [(product.pk, product.units_sold) for product in confirmed_response.context["best_sellers"]],
+            [(self.product.pk, 2)],
+        )
+
+    def create_recharge_game(self, *, active=True, field_type=RechargeGameField.FieldType.NUMBER):
+        game = RechargeGame.objects.create(
+            name="Juego de prueba", description="Descripción real del juego",
+            instructions="Indica el ID de tu cuenta.", active=active,
+        )
+        RechargeGameField.objects.create(
+            game=game, key="player_id", label="ID de jugador",
+            field_type=field_type, required=True,
+        )
+        product = Product.objects.create(
+            name="Paquete de prueba",
+            department=self.other_category.department,
+            category=self.other_category,
+            price=Decimal("12.50"),
+            availability_status=AvailabilityStatus.objects.get(code="available"),
+        )
+        package = RechargePackage.objects.create(
+            game=game, product=product, amount="100 unidades",
+        )
+        return game, product, package
+
+    def test_recharge_catalog_uses_configured_games_and_package_products(self):
+        game, product, _ = self.create_recharge_game()
+
+        listing = self.client.get(reverse("store:recharges"))
+        detail = self.client.get(reverse("store:recharge_game", args=[game.slug]))
+
+        self.assertEqual(listing.status_code, 200)
+        self.assertContains(listing, "Juego de prueba")
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, "100 unidades")
+        self.assertContains(detail, "$12,50")
+        self.assertContains(detail, "ID de jugador")
+        self.assertEqual(
+            detail.context["product_payload"][0]["order_fields"][0]["key"],
+            "player_id",
+        )
+        self.assertRedirects(
+            self.client.get(reverse("store:product_detail", args=[product.slug])),
+            reverse("store:recharge_game", args=[game.slug]),
+        )
+
+    def test_recharge_checkout_validates_and_snapshots_game_fields(self):
+        game, product, _ = self.create_recharge_game()
+        payload = {
+            "customer": "Cliente",
+            "contact_phone": "+58 412 123 4567",
+            "items": [{"id": product.pk, "quantity": 1, "data": {"player_id": "123456"}}],
+        }
+
+        response = self.client.post(
+            reverse("store:create_order"),
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        line = OrderLineItem.objects.get()
+        self.assertEqual(line.customer_data, {"ID de jugador": "123456"})
+        self.assertEqual(line.unit_price, Decimal("12.50"))
+        self.assertEqual(Order.objects.get().items[0]["data"], line.customer_data)
+
+        payload["items"][0]["data"] = {}
+        invalid = self.client.post(
+            reverse("store:create_order"),
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(Order.objects.count(), 1)
+
+    def test_superuser_can_create_recharge_game_fields_and_package(self):
+        digital_product = Product.objects.create(
+            name="Paquete para administración",
+            department=self.other_category.department,
+            category=self.other_category,
+            price=Decimal("12.50"),
+            availability_status=AvailabilityStatus.objects.get(code="available"),
+        )
+        staff_user = get_user_model().objects.create_user(
+            username="recharge-staff",
+            password="safe-test-password",
+            is_staff=True,
+        )
+        game_url = reverse("store_admin:recharge_game_create")
+        self.client.force_login(staff_user)
+        self.assertEqual(self.client.get(game_url).status_code, 403)
+
+        owner = get_user_model().objects.create_superuser(
+            username="recharge-owner",
+            password="safe-test-password",
+            email="recharge-owner@example.com",
+        )
+        self.client.force_login(owner)
+        self.assertEqual(self.client.get(game_url).status_code, 200)
+
+        response = self.client.post(game_url, {
+            "name": "Juego administrado",
+            "description": "Descripción del juego",
+            "instructions": "Indica tu ID de jugador.",
+            "active": "on",
+            "featured": "on",
+            "position": "1",
+            "fields-TOTAL_FORMS": "1",
+            "fields-INITIAL_FORMS": "0",
+            "fields-MIN_NUM_FORMS": "0",
+            "fields-MAX_NUM_FORMS": "1000",
+            "fields-0-key": "player_id",
+            "fields-0-label": "ID de jugador",
+            "fields-0-field_type": RechargeGameField.FieldType.NUMBER,
+            "fields-0-required": "on",
+            "fields-0-help_text": "Solo números.",
+            "fields-0-options": "",
+            "fields-0-position": "0",
+            "packages-TOTAL_FORMS": "1",
+            "packages-INITIAL_FORMS": "0",
+            "packages-MIN_NUM_FORMS": "0",
+            "packages-MAX_NUM_FORMS": "1000",
+            "packages-0-product": str(digital_product.pk),
+            "packages-0-amount": "100 monedas",
+            "packages-0-description": "Paquete inicial",
+            "packages-0-active": "on",
+            "packages-0-position": "0",
+        })
+
+        self.assertEqual(response.status_code, 302)
+        game = RechargeGame.objects.get(name="Juego administrado")
+        self.assertTrue(game.featured)
+        self.assertEqual(game.order_fields.get().key, "player_id")
+        package = game.packages.get()
+        self.assertEqual(package.product, digital_product)
+        self.assertEqual(package.amount, "100 monedas")
+
+    def test_optional_dynamic_field_options_are_saved_as_empty_lists(self):
+        specification_form = CategorySpecificationForm(data={
+            "category": self.category.pk,
+            "key": "socket_text",
+            "label": "Socket",
+            "field_type": CategorySpecification.FieldType.TEXT,
+            "options": "",
+            "position": 0,
+        })
+        self.assertTrue(specification_form.is_valid(), specification_form.errors)
+        specification = specification_form.save()
+
+        order_field_form = ProductOrderFieldForm(
+            data={
+                "key": "account_name",
+                "label": "Nombre de cuenta",
+                "field_type": ProductOrderField.FieldType.TEXT,
+                "options": "",
+                "position": 0,
+            },
+            instance=ProductOrderField(product=self.product),
+        )
+        self.assertTrue(order_field_form.is_valid(), order_field_form.errors)
+        order_field = order_field_form.save()
+
+        self.assertEqual(specification.options, [])
+        self.assertEqual(order_field.options, [])
+
+    def test_hidden_recharge_game_is_not_public_or_orderable(self):
+        game, product, _ = self.create_recharge_game(active=False)
+        self.assertEqual(
+            self.client.get(reverse("store:recharge_game", args=[game.slug])).status_code,
+            404,
+        )
+        response = self.client.post(
+            reverse("store:create_order"),
+            data=json.dumps({
+                "customer": "Cliente",
+                "contact_phone": "+58 412 123 4567",
+                "items": [{"id": product.pk, "quantity": 1, "data": {"player_id": "123456"}}],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Order.objects.exists())
+
+    def test_superuser_can_create_game_fields_and_package_from_panel(self):
+        owner = get_user_model().objects.create_superuser(
+            username="game-owner", password="safe-test-password", email="game@example.com"
+        )
+        self.client.force_login(owner)
+        package_product = Product.objects.create(
+            name="Recarga de prueba",
+            department=self.other_category.department,
+            category=self.other_category,
+            price=Decimal("8.00"),
+            availability_status=AvailabilityStatus.objects.get(code="available"),
+        )
+        data = {
+            "name": "Panel Game",
+            "description": "Descripción del juego",
+            "instructions": "Indica tu ID",
+            "active": "on",
+            "featured": "on",
+            "position": "0",
+            "fields-TOTAL_FORMS": "1",
+            "fields-INITIAL_FORMS": "0",
+            "fields-MIN_NUM_FORMS": "0",
+            "fields-MAX_NUM_FORMS": "1000",
+            "fields-0-key": "player_id",
+            "fields-0-label": "ID de jugador",
+            "fields-0-field_type": RechargeGameField.FieldType.TEXT,
+            "fields-0-required": "on",
+            "fields-0-help_text": "Consulta el ID en tu perfil",
+            "fields-0-options": "[]",
+            "fields-0-position": "0",
+            "packages-TOTAL_FORMS": "1",
+            "packages-INITIAL_FORMS": "0",
+            "packages-MIN_NUM_FORMS": "0",
+            "packages-MAX_NUM_FORMS": "1000",
+            "packages-0-product": str(package_product.pk),
+            "packages-0-amount": "100 monedas",
+            "packages-0-description": "Paquete inicial",
+            "packages-0-active": "on",
+            "packages-0-position": "0",
+        }
+
+        response = self.client.post(reverse("store_admin:recharge_game_create"), data)
+
+        self.assertEqual(response.status_code, 302)
+        game = RechargeGame.objects.get(name="Panel Game")
+        self.assertEqual(game.order_fields.get().key, "player_id")
+        self.assertEqual(game.packages.get().product, package_product)
+        self.assertEqual(game.packages.get().amount, "100 monedas")
 
     def test_order_uses_database_price_and_requires_player_data(self):
         response = self.client.post(
@@ -624,6 +1048,11 @@ class StorefrontTests(TestCase):
         response = self.client.get(reverse("store:component_catalog"), {"page": 1})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["products"][0]["id"], self.product.pk)
+        homepage = self.client.get(reverse("store:home"))
+        self.assertContains(homepage, "1. Componentes")
+        self.assertContains(homepage, "2. Tu configuración")
+        self.assertContains(homepage, "3. Compatibilidad y resumen")
+        self.assertContains(homepage, "builder-visual-items")
 
     def test_catalog_paginates_and_keeps_query_parameters(self):
         for index in range(17):
@@ -666,9 +1095,9 @@ class StorefrontTests(TestCase):
             )
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.context["gallery"][0]["url"], primary.image.url)
-            self.assertContains(response, "Descripción")
             self.assertContains(response, "Especificaciones")
             self.assertContains(response, "Garantía")
+            self.assertNotContains(response, 'id="tab-description"')
             self.assertContains(response, "Consulta la cobertura con la tienda.")
             self.assertContains(response, "Condiciones particulares del producto.")
             self.assertContains(response, "Vista lateral")

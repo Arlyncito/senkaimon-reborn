@@ -34,7 +34,9 @@ Cada categoría incluye campos técnicos configurables con tipo texto, número, 
 
 Al crear o editar un producto, los campos cambian al seleccionar la categoría. El editor permite ordenar varias imágenes, marcar una principal y eliminar o reemplazar imágenes asociadas. Cada archivo se valida como imagen y no puede superar 8 MB. Las fichas públicas incluyen descripción, especificaciones y garantía general o particular; si no se ha configurado una garantía, el sitio lo indica sin inventar cobertura.
 
-El catálogo usa filtros combinables, paginación, sugerencias de búsqueda y filtros técnicos configurados para la categoría seleccionada. Los resultados se actualizan de forma asíncrona cuando corresponde. Los archivos multimedia se guardan en `media/`; respalda esta carpeta junto con SQLite.
+El catálogo usa filtros combinables, paginación, sugerencias de búsqueda y filtros técnicos configurados para la categoría seleccionada. Las categorías principales incluyen productos de sus subcategorías y cada resultado muestra título, descripción disponible y ruta de navegación. Los resultados se actualizan de forma asíncrona cuando corresponde. Los archivos multimedia se guardan en `media/`; respalda esta carpeta junto con SQLite.
+
+La portada muestra ofertas solo con descuentos vigentes, novedades solo cuando hay productos publicados y «Más vendidos» únicamente desde unidades de pedidos confirmados, en preparación, en proceso o completados. Las marcas destacadas se calculan desde el catálogo publicado. Los departamentos y categorías admiten imágenes propias administrables; cuando faltan, se usan ilustraciones locales en vez de depender de fotos externas. Las categorías se muestran una sola vez aunque tengan varios productos. Las tarjetas presentan hasta dos especificaciones definidas para su categoría; las fichas omiten pestañas de descripción, especificaciones o garantía cuando no hay contenido real.
 
 ## Pedidos e inventario
 
@@ -51,6 +53,12 @@ Los favoritos y la comparación se guardan en el navegador (localStorage); no re
 El configurador aparece en la portada y permite seleccionar componentes por función. Consulta el catálogo vigente y calcula el resumen, consumo estimado y advertencias en Django; no infiere compatibilidad cuando las fichas no incluyen datos suficientes. Guardar conserva la selección en el navegador y compartir genera un enlace. Antes de añadir componentes a la bolsa, el servidor vuelve a validar publicación, disponibilidad, categoría, compatibilidad y precios. Los avisos por datos faltantes requieren confirmación; incompatibilidades impiden añadir la selección.
 
 Las opiniones se envían desde la ficha del producto, quedan pendientes de moderación y solo se publican tras aprobación. Cada ficha muestra promedio, distribución de puntuaciones y opiniones aprobadas. En **Administración → Referencias**, el rol de moderación puede filtrar, moderar y eliminar con historial de auditoría. Una compra solo se marca verificada después de elegir un pedido completado que incluya el producto y confirmar manualmente la correspondencia; el envío público nunca establece esa marca. No se garantiza que una compra pertenezca a quien escribe, porque la tienda no tiene cuentas de cliente ni verificación automática de identidad.
+
+## Juegos y recargas configurables
+
+En **Panel → Juegos y recargas** (solo superusuarios), crea y organiza juegos, descripción, instrucciones, imagen, disponibilidad y destacados. Cada juego permite definir campos de compra (texto, número, lista o sí/no) y enlazar paquetes con productos existentes del departamento **Gaming y mercado digital**. El precio, las ofertas y el inventario siempre provienen del producto asociado; no se mantienen precios duplicados. Los paquetes desactivados o vinculados a juegos ocultos no se pueden comprar.
+
+La tienda presenta los juegos publicados en `/recargas/` y cada paquete en la página del juego. Los datos del jugador se validan en Django y se conservan en la línea histórica del pedido, que sigue el flujo existente de confirmación por WhatsApp; no se simula la entrega ni se conecta con proveedores externos. Antes de crear un paquete, crea el producto digital con su precio, disponibilidad y categoría.
 
 ## Administración, reportes y roles
 

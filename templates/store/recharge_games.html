@@ -1,0 +1,28 @@
+{% extends "store/base.html" %}
+{% block title %}Recargas de juegos · {{ config.name }}{% endblock %}
+{% block content %}
+<main class="wrap recharge-page">
+  <div class="breadcrumbs"><a href="{% url 'store:home' %}">Inicio</a> / Gaming y recargas</div>
+  <header class="recharge-heading">
+    <span class="eyebrow">GAMING Y MERCADO DIGITAL</span>
+    <h1>Recargas para tus juegos</h1>
+    <p>Selecciona un juego para ver los paquetes disponibles y los datos necesarios para solicitar tu recarga.</p>
+    <form class="recharge-search" method="get" role="search">
+      <label class="sr-only" for="recharge-search">Buscar juego</label>
+      <input id="recharge-search" name="q" value="{{ search }}" placeholder="Buscar por nombre de juego">
+      <button class="button button-dark">Buscar</button>
+    </form>
+  </header>
+  <section class="recharge-game-grid recharge-game-grid-large" aria-label="Juegos disponibles">
+    {% for game in games %}
+      <a class="recharge-game-card" href="{% url 'store:recharge_game' game.slug %}">
+        {% if game.image %}<img src="{{ game.image.url }}" alt="" loading="lazy">{% else %}<span class="recharge-game-mark" aria-hidden="true">{{ game.name|slice:":1" }}</span>{% endif %}
+        <span class="recharge-game-card-copy"><b>{{ game.name }}</b><small>{{ game.packages.count }} paquete{{ game.packages.count|pluralize }} disponible{{ game.packages.count|pluralize }}</small></span>
+        <span class="recharge-game-arrow" aria-hidden="true">↗</span>
+      </a>
+    {% empty %}
+      <div class="recharge-empty"><span class="eyebrow">CATÁLOGO EN ACTUALIZACIÓN</span><h2>{% if search %}No encontramos ese juego{% else %}Pronto habrá juegos disponibles{% endif %}</h2><p>{% if search %}Prueba con otro nombre o revisa todos los juegos.{% else %}Cuando la tienda publique juegos y paquetes, aparecerán aquí.{% endif %}</p>{% if search %}<a class="button button-quiet" href="{% url 'store:recharges' %}">Ver todos los juegos</a>{% endif %}</div>
+    {% endfor %}
+  </section>
+</main>
+{% endblock %}

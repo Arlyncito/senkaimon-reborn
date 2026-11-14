@@ -3,7 +3,7 @@ from decimal import Decimal
 from django import forms
 from django.contrib.auth import get_user_model
 from django.db.models import Q
-from django.forms import BaseInlineFormSet
+from django.forms import BaseInlineFormSet, inlineformset_factory
 
 from .access import ADMIN_ROLES
 from .models import (
@@ -20,6 +20,9 @@ from .models import (
     Order,
     OrderLineItem,
     ProductOrderField,
+    RechargeGame,
+    RechargeGameField,
+    RechargePackage,
 )
 
 
@@ -256,6 +259,10 @@ class ProductOrderFieldForm(forms.ModelForm):
             }),
         }
 
+    def clean_options(self):
+        options = self.cleaned_data.get("options")
+        return [] if options is None else options
+
     def clean_key(self):
         key = self.cleaned_data["key"].strip().lower().replace("-", "_")
         if (
@@ -265,6 +272,96 @@ class ProductOrderFieldForm(forms.ModelForm):
         ):
             raise forms.ValidationError("Usa una clave que empiece con letra y solo incluya letras, números o guiones bajos.")
         return key
+
+
+class RechargeGameForm(forms.ModelForm):
+    class Meta:
+        model = RechargeGame
+        fields = (
+            "name", "description", "instructions", "image",
+            "active", "featured", "position",
+        )
+        widgets = {
+            "description": forms.Textarea(attrs={"rows": 3}),
+            "instructions": forms.Textarea(attrs={"rows": 4}),
+        }
+
+    def clean_image(self):
+        image = self.cleaned_data.get("image")
+        uploaded_image = self.files.get(self.add_prefix("image"))
+        if uploaded_image and image and image.size > 8 * 1024 * 1024:
+            raise forms.ValidationError("La imagen del juego debe pesar 8 MB o menos.")
+        return image
+
+
+class RechargeGameFieldForm(forms.ModelForm):
+    class Meta:
+        model = RechargeGameField
+        fields = (
+            "key", "label", "field_type", "required", "help_text",
+            "options", "position",
+        )
+        widgets = {
+            "help_text": forms.TextInput(attrs={"maxlength": 180}),
+            "options": forms.Textarea(attrs={
+                "rows": 2, "placeholder": '["América", "Europa"]',
+            }),
+        }
+
+    def clean_options(self):
+        options = self.cleaned_data.get("options")
+        return [] if options is None else options
+
+    def clean_key(self):
+        key = self.cleaned_data["key"].strip().lower().replace("-", "_")
+        if (
+            not key
+            or not key.replace("_", "").isalnum()
+            or not key[0].isalpha()
+        ):
+            raise forms.ValidationError(
+                "Usa una clave que empiece con letra y solo incluya letras, números o guiones bajos."
+            )
+        return key
+
+
+class RechargePackageForm(forms.ModelForm):
+    class Meta:
+        model = RechargePackage
+        fields = ("product", "amount", "description", "active", "position")
+        widgets = {
+            "amount": forms.TextInput(attrs={"placeholder": "Ej.: 100 diamantes"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        products = Product.objects.filter(
+            department__code=Department.DIGITAL
+        ).select_related("department", "category")
+        if self.instance and self.instance.pk:
+            products = Product.objects.filter(
+                Q(department__code=Department.DIGITAL)
+                | Q(pk=self.instance.product_id)
+            ).select_related("department", "category")
+        self.fields["product"].queryset = products.order_by("name")
+
+    def clean(self):
+        cleaned = super().clean()
+        product = cleaned.get("product")
+        if product and product.department.code != Department.DIGITAL:
+            self.add_error("product", "Elige un producto del departamento Gaming y mercado digital.")
+        return cleaned
+
+
+RechargeGameFieldFormSet = inlineformset_factory(
+    RechargeGame, RechargeGameField, form=RechargeGameFieldForm,
+    extra=1, can_delete=True,
+)
+
+RechargePackageFormSet = inlineformset_factory(
+    RechargeGame, RechargePackage, form=RechargePackageForm,
+    extra=1, can_delete=True,
+)
 
 
 class OrderStatusUpdateForm(forms.Form):
@@ -403,6 +500,23 @@ class CategorySpecificationForm(forms.ModelForm):
             )
         return key
 
+    def clean_options(self):
+        options = self.cleaned_data.get("options")
+        return [] if options is None else options
+
+
+class DepartmentForm(forms.ModelForm):
+    class Meta:
+        model = Department
+        fields = ("name", "description", "image", "position", "active")
+
+    def clean_image(self):
+        image = self.cleaned_data.get("image")
+        uploaded_image = self.files.get(self.add_prefix("image"))
+        if uploaded_image and image and image.size > 8 * 1024 * 1024:
+            raise forms.ValidationError("La imagen del departamento debe pesar 8 MB o menos.")
+        return image
+
 
 class CategoryForm(forms.ModelForm):
     department = forms.ModelChoiceField(
@@ -427,6 +541,13 @@ class CategoryForm(forms.ModelForm):
         if self.instance and self.instance.pk:
             parents = parents.exclude(pk=self.instance.pk)
         self.fields["parent"].queryset = parents.order_by("position", "name")
+
+    def clean_image(self):
+        image = self.cleaned_data.get("image")
+        uploaded_image = self.files.get(self.add_prefix("image"))
+        if uploaded_image and image and image.size > 8 * 1024 * 1024:
+            raise forms.ValidationError("La imagen de la categoría debe pesar 8 MB o menos.")
+        return image
 
     def clean(self):
         cleaned = super().clean()

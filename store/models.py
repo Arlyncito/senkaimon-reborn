@@ -398,6 +398,115 @@ class Product(models.Model):
         return f"{self.name} ({self.sku or 'sin SKU'})"
 
 
+class RechargeGame(models.Model):
+    name = models.CharField("nombre del juego", max_length=100)
+    slug = models.SlugField("URL", max_length=120, unique=True, blank=True)
+    description = models.TextField("descripción", blank=True)
+    instructions = models.TextField("instrucciones de compra", blank=True)
+    image = models.ImageField("imagen", upload_to="recharge-games/", blank=True)
+    active = models.BooleanField("disponible", default=True)
+    featured = models.BooleanField("destacado", default=False)
+    position = models.PositiveSmallIntegerField("orden", default=0)
+    created_at = models.DateTimeField("creado", auto_now_add=True)
+    updated_at = models.DateTimeField("actualizado", auto_now=True)
+
+    class Meta:
+        ordering = ("-featured", "position", "name")
+        verbose_name = "juego de recarga"
+        verbose_name_plural = "juegos de recarga"
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            base = slugify(self.name)[:110] or "juego"
+            self.slug = f"{base}-{uuid.uuid4().hex[:6]}"
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.name
+
+
+class RechargeGameField(models.Model):
+    class FieldType(models.TextChoices):
+        TEXT = "text", "Texto"
+        NUMBER = "number", "Número"
+        CHOICE = "choice", "Lista de opciones"
+        BOOLEAN = "boolean", "Sí o no"
+
+    game = models.ForeignKey(
+        RechargeGame, verbose_name="juego", on_delete=models.CASCADE,
+        related_name="order_fields",
+    )
+    key = models.SlugField("clave", max_length=60)
+    label = models.CharField("nombre del campo", max_length=100)
+    field_type = models.CharField(
+        "tipo", max_length=12, choices=FieldType.choices, default=FieldType.TEXT
+    )
+    required = models.BooleanField("obligatorio", default=True)
+    help_text = models.CharField("texto de ayuda", max_length=180, blank=True)
+    options = models.JSONField("opciones", default=list, blank=True)
+    position = models.PositiveSmallIntegerField("orden", default=0)
+
+    class Meta:
+        ordering = ("position", "pk")
+        constraints = [
+            models.UniqueConstraint(fields=("game", "key"), name="unique_recharge_game_field_key"),
+        ]
+        verbose_name = "dato solicitado para recarga"
+        verbose_name_plural = "datos solicitados para recargas"
+
+    def clean(self):
+        super().clean()
+        if (
+            not self.key
+            or not self.key.replace("-", "_").replace("_", "").isalnum()
+            or not self.key[0].isalpha()
+        ):
+            raise ValidationError({
+                "key": "Usa una clave que empiece con letra y solo incluya letras, números o guiones."
+            })
+        if self.field_type == self.FieldType.CHOICE:
+            if not isinstance(self.options, list) or not self.options or any(
+                not isinstance(option, str) or not option.strip()
+                for option in self.options
+            ):
+                raise ValidationError({"options": "Define opciones de texto no vacías."})
+        elif self.options not in (None, []):
+            raise ValidationError({"options": "Solo las listas pueden tener opciones."})
+
+    def __str__(self):
+        return f"{self.game}: {self.label}"
+
+
+class RechargePackage(models.Model):
+    game = models.ForeignKey(
+        RechargeGame, verbose_name="juego", on_delete=models.CASCADE,
+        related_name="packages",
+    )
+    product = models.OneToOneField(
+        Product, verbose_name="producto con precio e inventario", on_delete=models.PROTECT,
+        related_name="recharge_package",
+    )
+    amount = models.CharField("cantidad incluida", max_length=100)
+    description = models.CharField("descripción", max_length=180, blank=True)
+    active = models.BooleanField("disponible", default=True)
+    position = models.PositiveSmallIntegerField("orden", default=0)
+
+    class Meta:
+        ordering = ("position", "product__name")
+        verbose_name = "paquete de recarga"
+        verbose_name_plural = "paquetes de recarga"
+
+    def clean(self):
+        super().clean()
+        if self.product_id and self.product.department.code != Department.DIGITAL:
+            raise ValidationError({
+                "product": "El paquete debe usar un producto del departamento Gaming y mercado digital."
+            })
+
+    def __str__(self):
+        return f"{self.game}: {self.amount}"
+
+
 class StoreSettings(models.Model):
     name = models.CharField("nombre de la tienda", max_length=100, default="SENKAIMON REBORN")
     whatsapp = models.CharField("WhatsApp (código de país + número)", max_length=18, default="")

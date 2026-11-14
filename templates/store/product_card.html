@@ -8,7 +8,7 @@
   </div>
   <div class="product-info"><div class="product-meta"><span>{{ product.brand|default:product.category.name }}{% if product.model_name %} · {{ product.model_name }}{% endif %}</span>{% if product.condition_status %}<span>{{ product.condition_status.name }}</span>{% endif %}</div>
     <a class="product-name" href="{% url 'store:product_detail' product.slug %}">{{ product.name }}</a>
-    {% if product.specs %}<div class="spec-chips">{% for key,value in product.specs.items|slice:":2" %}<span>{{ key|cut:"_" }} {{ value }}</span>{% endfor %}</div>{% endif %}
+    {% if product.card_specs %}<div class="spec-chips">{% for label,value in product.card_specs %}<span>{{ label }} {{ value }}</span>{% endfor %}</div>{% endif %}
     <div class="price-row"><div>{% if product.discount_percent %}<del>${{ product.price|floatformat:2 }}</del>{% endif %}<b>${{ product.current_price|floatformat:2 }}</b></div><span class="availability availability-{{ product.availability_status.code }}">{{ product.availability_status.name }}</span></div>
     <div class="product-actions"><button class="button button-dark" data-add-cart="{{ product.pk }}" {% if not product.is_available %}disabled{% endif %}>Añadir</button><a class="button button-quiet" href="{% url 'store:product_detail' product.slug %}">Detalles</a></div>
     <div class="product-utilities">{% if product.department.code == "components" %}<button data-compare="{{ product.pk }}" aria-pressed="false">⇄ Comparar</button>{% endif %}</div>

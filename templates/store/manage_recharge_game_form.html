@@ -1,0 +1,23 @@
+{% extends "store/admin_base.html" %}
+{% block title %}{{ title }} · SENKAIMON{% endblock %}
+{% block admin_content %}
+<div class="admin-welcome"><div><span class="eyebrow">CATÁLOGO DIGITAL</span><h1>{{ title }}</h1><p>Configura el contenido, los datos de compra y los productos que representan cada paquete.</p></div><a class="button button-quiet" href="{% url 'store_admin:recharge_games' %}">← Volver a juegos</a></div>
+<form class="admin-form recharge-admin-form" method="post" enctype="multipart/form-data">
+  {% csrf_token %}
+  <section class="admin-specification-section"><h2>Información del juego</h2><div class="admin-form-grid">
+    {% for field in form %}<div class="admin-field {% if field.field.widget.input_type == 'checkbox' %}admin-checkbox{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}{% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}</div>{% endfor %}
+  </div>{% for error in form.non_field_errors %}<span class="field-error">{{ error }}</span>{% endfor %}</section>
+
+  <section class="admin-specification-section"><h2>Datos solicitados al cliente</h2><p>Estos campos se solicitan una vez al comprar un paquete y se validan también en el servidor.</p>
+    {{ fields_formset.management_form }}{% for error in fields_formset.non_form_errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+    <div class="recharge-admin-row-grid">{% for row in fields_formset %}<article class="recharge-admin-row">{% for field in row %}{% if field.is_hidden %}{{ field }}{% else %}<div class="admin-field {% if field.field.widget.input_type == 'checkbox' %}admin-checkbox{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}</div>{% endif %}{% endfor %}</article>{% endfor %}</div>
+  </section>
+
+  <section class="admin-specification-section"><h2>Paquetes y productos</h2><p>Elige productos del departamento Gaming y mercado digital; sus precios y disponibilidad son la fuente oficial del checkout.</p>
+    {{ packages_formset.management_form }}{% for error in packages_formset.non_form_errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+    <div class="recharge-admin-row-grid">{% for row in packages_formset %}<article class="recharge-admin-row">{% for field in row %}{% if field.is_hidden %}{{ field }}{% else %}<div class="admin-field {% if field.field.widget.input_type == 'checkbox' %}admin-checkbox{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}</div>{% endif %}{% endfor %}</article>{% endfor %}</div>
+  </section>
+  {% if game.pk %}<section class="admin-specification-section"><h2>Pedidos recientes relacionados</h2><p>Se muestran pedidos con artículos asociados a los productos de estos paquetes.</p><div class="recharge-related-orders">{% for order in related_orders %}<a href="{% url 'store_admin:order_detail' order.pk %}"><b>{{ order.reference }}</b><span>{{ order.customer|default:"Cliente" }} · {{ order.get_status_display }}</span><small>{{ order.created_at|date:"d/m/Y H:i" }}</small></a>{% empty %}<p class="muted">Todavía no hay pedidos de estos paquetes.</p>{% endfor %}</div></section>{% endif %}
+  <div class="admin-form-actions"><button class="button button-green">Guardar juego y recargas</button><a class="button button-quiet" href="{% url 'store_admin:recharge_games' %}">Cancelar</a></div>
+</form>
+{% endblock %}

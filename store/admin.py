@@ -6,6 +6,10 @@ from .forms import (
     ProductImageForm,
     ProductImageFormSet,
     ProductOrderFieldForm,
+    DepartmentForm,
+    RechargeGameForm,
+    RechargeGameFieldForm,
+    RechargePackageForm,
     ReviewAdminForm,
 )
 from .models import (
@@ -22,6 +26,9 @@ from .models import (
     ProductImage,
     ProductOrderField,
     ProductCondition,
+    RechargeGame,
+    RechargeGameField,
+    RechargePackage,
     Review,
     ReviewModerationEvent,
     StoreSettings,
@@ -31,6 +38,7 @@ from .services import delete_review as delete_review_record
 
 @admin.register(Department)
 class DepartmentAdmin(admin.ModelAdmin):
+    form = DepartmentForm
     list_display = ("name", "code", "position", "active")
     list_editable = ("position", "active")
     search_fields = ("name", "code", "description")
@@ -85,6 +93,28 @@ class ProductOrderFieldInline(admin.TabularInline):
     form = ProductOrderFieldForm
     extra = 1
     fields = ("key", "label", "field_type", "required", "options", "position")
+
+
+class RechargeGameFieldInline(admin.TabularInline):
+    model = RechargeGameField
+    form = RechargeGameFieldForm
+    extra = 1
+
+
+class RechargePackageInline(admin.TabularInline):
+    model = RechargePackage
+    form = RechargePackageForm
+    extra = 1
+
+
+@admin.register(RechargeGame)
+class RechargeGameAdmin(admin.ModelAdmin):
+    form = RechargeGameForm
+    inlines = (RechargeGameFieldInline, RechargePackageInline)
+    list_display = ("name", "active", "featured", "position", "updated_at")
+    list_filter = ("active", "featured")
+    search_fields = ("name", "description")
+    list_editable = ("active", "featured", "position")
 
 
 @admin.register(Product)

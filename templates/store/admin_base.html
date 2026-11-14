@@ -23,6 +23,7 @@
       {% if request.user.is_superuser %}
         <a href="{% url 'store_admin:categories' %}" {% if request.resolver_match.url_name == "categories" %}aria-current="page"{% endif %}>◇ <span>Categorías</span></a>
         <a href="{% url 'admin:store_categoryspecification_changelist' %}">⌗ <span>Campos técnicos</span></a>
+        <a href="{% url 'store_admin:recharge_games' %}" {% if request.resolver_match.url_name == "recharge_games" or request.resolver_match.url_name == "recharge_game_edit" or request.resolver_match.url_name == "recharge_game_create" %}aria-current="page"{% endif %}>◈ <span>Juegos y recargas</span></a>
         <a href="{% url 'store_admin:promotions' %}" {% if request.resolver_match.url_name == "promotions" %}aria-current="page"{% endif %}>％ <span>Promociones</span></a>
         <a href="{% url 'store_admin:roles' %}" {% if request.resolver_match.url_name == "roles" %}aria-current="page"{% endif %}>♙ <span>Roles del equipo</span></a>
       {% endif %}
