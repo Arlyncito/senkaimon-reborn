@@ -1,16 +1,21 @@
+import re
 from decimal import Decimal
 
 from django import forms
 from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.db.models import Q
 from django.forms import BaseInlineFormSet, inlineformset_factory
 
 from .access import ADMIN_ROLES
+from .utils_media import sanitize_uploaded_image
 from .models import (
     AvailabilityStatus,
     Category,
     CategorySpecification,
+    CustomerProfile,
     Department,
+    LoyaltyTier,
     Product,
     ProductImage,
     ProductCondition,
@@ -212,8 +217,12 @@ class ProductForm(forms.ModelForm):
     def clean_image(self):
         image = self.cleaned_data.get("image")
         uploaded_image = self.files.get(self.add_prefix("image"))
-        if uploaded_image and image and image.size > 8 * 1024 * 1024:
-            raise forms.ValidationError("La imagen principal debe pesar 8 MB o menos.")
+        if uploaded_image and image:
+            return sanitize_uploaded_image(
+                image,
+                max_bytes=8 * 1024 * 1024,
+                field_label="La imagen principal",
+            )
         return image
 
     def save(self, commit=True):
@@ -229,8 +238,12 @@ class ProductImageForm(forms.ModelForm):
     def clean_image(self):
         image = self.cleaned_data.get("image")
         uploaded_image = self.files.get(self.add_prefix("image"))
-        if uploaded_image and image and image.size > 8 * 1024 * 1024:
-            raise forms.ValidationError("Cada imagen debe pesar 8 MB o menos.")
+        if uploaded_image and image:
+            return sanitize_uploaded_image(
+                image,
+                max_bytes=8 * 1024 * 1024,
+                field_label="Cada imagen",
+            )
         return image
 
 
@@ -289,8 +302,12 @@ class RechargeGameForm(forms.ModelForm):
     def clean_image(self):
         image = self.cleaned_data.get("image")
         uploaded_image = self.files.get(self.add_prefix("image"))
-        if uploaded_image and image and image.size > 8 * 1024 * 1024:
-            raise forms.ValidationError("La imagen del juego debe pesar 8 MB o menos.")
+        if uploaded_image and image:
+            return sanitize_uploaded_image(
+                image,
+                max_bytes=8 * 1024 * 1024,
+                field_label="La imagen del juego",
+            )
         return image
 
 
@@ -513,8 +530,12 @@ class DepartmentForm(forms.ModelForm):
     def clean_image(self):
         image = self.cleaned_data.get("image")
         uploaded_image = self.files.get(self.add_prefix("image"))
-        if uploaded_image and image and image.size > 8 * 1024 * 1024:
-            raise forms.ValidationError("La imagen del departamento debe pesar 8 MB o menos.")
+        if uploaded_image and image:
+            return sanitize_uploaded_image(
+                image,
+                max_bytes=8 * 1024 * 1024,
+                field_label="La imagen del departamento",
+            )
         return image
 
 
@@ -545,8 +566,12 @@ class CategoryForm(forms.ModelForm):
     def clean_image(self):
         image = self.cleaned_data.get("image")
         uploaded_image = self.files.get(self.add_prefix("image"))
-        if uploaded_image and image and image.size > 8 * 1024 * 1024:
-            raise forms.ValidationError("La imagen de la categoría debe pesar 8 MB o menos.")
+        if uploaded_image and image:
+            return sanitize_uploaded_image(
+                image,
+                max_bytes=8 * 1024 * 1024,
+                field_label="La imagen de la categoría",
+            )
         return image
 
     def clean(self):
@@ -572,17 +597,50 @@ class CategoryForm(forms.ModelForm):
 
 
 class StoreSettingsForm(forms.ModelForm):
+    section_groups = (
+        (
+            "Identidad y canales de atención",
+            ("name", "whatsapp", "email", "instagram", "hours"),
+        ),
+        (
+            "Portada y modo visual",
+            ("hero_visual_mode", "hero_image", "hero_title", "hero_text"),
+        ),
+        (
+            "Historia de marca y políticas legales",
+            ("about", "terms", "warranty_policy"),
+        ),
+    )
+
     class Meta:
         model = StoreSettings
         fields = (
-            "name", "whatsapp", "email", "instagram", "hours", "hero_title",
-            "hero_text", "about", "terms", "warranty_policy",
+            "name", "whatsapp", "email", "instagram", "hours",
+            "hero_visual_mode", "hero_image", "hero_title", "hero_text",
+            "about", "terms", "warranty_policy",
         )
         widgets = {
-            "about": forms.Textarea(attrs={"rows": 3}),
+            "hero_text": forms.Textarea(attrs={"rows": 3}),
+            "about": forms.Textarea(attrs={"rows": 4}),
             "terms": forms.Textarea(attrs={"rows": 5}),
             "warranty_policy": forms.Textarea(attrs={"rows": 5}),
         }
+        help_texts = {
+            "hero_visual_mode": "Elige si la portada muestra el ensamble 3D interactivo o una fotografía cargada abajo.",
+            "hero_image": "Se usa cuando seleccionas «Fotografía de portada» (máximo 8 MB, formato JPG/PNG/WebP).",
+        }
+
+    def clean_hero_image(self):
+        uploaded_file = self.cleaned_data.get("hero_image")
+        if not uploaded_file:
+            return uploaded_file
+        if getattr(uploaded_file, "file", None) and hasattr(uploaded_file, "size"):
+            sanitize_uploaded_image(
+                uploaded_file,
+                max_bytes=8 * 1024 * 1024,
+                field_label="La imagen de portada",
+            )
+        return uploaded_file
 
 
 class PromotionForm(forms.Form):
@@ -688,6 +746,17 @@ class ReviewForm(forms.ModelForm):
             raise forms.ValidationError("La reseña no pudo validarse.")
         return value
 
+    def clean_photo(self):
+        photo = self.cleaned_data.get("photo")
+        uploaded_photo = self.files.get(self.add_prefix("photo"))
+        if uploaded_photo and photo:
+            return sanitize_uploaded_image(
+                photo,
+                max_bytes=4 * 1024 * 1024,
+                field_label="La fotografía",
+            )
+        return photo
+
     def clean(self):
         cleaned = super().clean()
         if not cleaned.get("product"):
@@ -699,6 +768,17 @@ class ReviewAdminForm(forms.ModelForm):
     class Meta:
         model = Review
         fields = ("product", "name", "rating", "title", "body", "photo")
+
+    def clean_photo(self):
+        photo = self.cleaned_data.get("photo")
+        uploaded_photo = self.files.get(self.add_prefix("photo"))
+        if uploaded_photo and photo:
+            return sanitize_uploaded_image(
+                photo,
+                max_bytes=4 * 1024 * 1024,
+                field_label="La fotografía",
+            )
+        return photo
 
 
 class ReviewVerificationForm(forms.Form):
@@ -717,3 +797,206 @@ class ReviewVerificationForm(forms.Form):
             status=Order.Status.COMPLETED,
             lines__product_id=review.product_id,
         ).distinct().order_by("-created_at")
+
+
+def _validate_optional_phone(value):
+    phone = str(value or "").strip()
+    if not phone:
+        return ""
+    if (
+        len(phone) > 24
+        or not re.fullmatch(r"[0-9+()\-\s]+", phone)
+        or len(re.sub(r"\D", "", phone)) < 6
+    ):
+        raise forms.ValidationError("Ingresa un teléfono válido con al menos 6 dígitos.")
+    return phone
+
+
+class CustomerRegistrationForm(UserCreationForm):
+    first_name = forms.CharField(
+        label="Nombre completo",
+        max_length=100,
+        widget=forms.TextInput(attrs={"autocomplete": "name", "placeholder": "Tu nombre"}),
+    )
+    email = forms.EmailField(
+        label="Correo electrónico",
+        max_length=254,
+        widget=forms.EmailInput(attrs={"autocomplete": "email", "placeholder": "nombre@correo.com"}),
+    )
+    phone = forms.CharField(
+        label="Teléfono de contacto (opcional)",
+        max_length=24,
+        required=False,
+        widget=forms.TextInput(attrs={"type": "tel", "autocomplete": "tel", "placeholder": "+58 412 123 4567"}),
+    )
+
+    class Meta(UserCreationForm.Meta):
+        model = get_user_model()
+        fields = ("username", "first_name", "email")
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        User = get_user_model()
+        if User.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError("Ya existe una cuenta registrada con este correo.")
+        return email
+
+    def clean_phone(self):
+        return _validate_optional_phone(self.cleaned_data.get("phone", ""))
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.first_name = self.cleaned_data["first_name"].strip()
+        user.email = self.cleaned_data["email"]
+        user.is_staff = False
+        user.is_superuser = False
+        if commit:
+            user.save()
+        return user
+
+
+class CustomerLoginForm(AuthenticationForm):
+    username = forms.CharField(
+        label="Usuario",
+        widget=forms.TextInput(attrs={"autocomplete": "username", "placeholder": "Tu usuario"}),
+    )
+    password = forms.CharField(
+        label="Contraseña",
+        strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+    )
+
+
+class CustomerProfileForm(forms.Form):
+    first_name = forms.CharField(
+        label="Nombre",
+        max_length=100,
+        widget=forms.TextInput(attrs={"autocomplete": "given-name"}),
+    )
+    last_name = forms.CharField(
+        label="Apellido",
+        max_length=60,
+        required=False,
+        widget=forms.TextInput(attrs={"autocomplete": "family-name"}),
+    )
+    national_id = forms.CharField(
+        label="Cédula de identidad",
+        max_length=24,
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "Ej. V-25123456"}),
+    )
+    email = forms.EmailField(
+        label="Correo electrónico",
+        max_length=254,
+        widget=forms.EmailInput(attrs={"autocomplete": "email"}),
+    )
+    phone = forms.CharField(
+        label="Teléfono de contacto",
+        max_length=24,
+        required=False,
+        widget=forms.TextInput(attrs={"type": "tel", "autocomplete": "tel"}),
+    )
+    preferred_carrier = forms.ChoiceField(
+        label="Empresa de envío (ZOOM o MRW)",
+        required=False,
+        choices=Order.ShippingCarrier.choices,
+        widget=forms.RadioSelect,
+    )
+    preferred_agency = forms.CharField(
+        label="Dirección de la agencia ZOOM / MRW más cercana",
+        max_length=240,
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "Ej. Agencia ZOOM Chacaíto, Caracas"}),
+    )
+
+    def __init__(self, *args, user, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        cleaned = super().clean()
+        carrier = (cleaned.get("preferred_carrier") or "").strip().lower()
+        agency = (cleaned.get("preferred_agency") or "").strip()
+        if carrier and len(agency) < 5:
+            self.add_error(
+                "preferred_agency",
+                "Indica la dirección de la agencia más cercana para la empresa seleccionada.",
+            )
+        if agency and not carrier:
+            self.add_error(
+                "preferred_carrier",
+                "Elige ZOOM o MRW para guardar tu agencia de envío.",
+            )
+        return cleaned
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        User = get_user_model()
+        if User.objects.exclude(pk=self.user.pk).filter(email__iexact=email).exists():
+            raise forms.ValidationError("Otro usuario ya utiliza este correo.")
+        return email
+
+    def clean_phone(self):
+        return _validate_optional_phone(self.cleaned_data.get("phone", ""))
+
+    def clean_national_id(self):
+        value = self.cleaned_data.get("national_id", "").strip().upper()
+        if not value:
+            return ""
+        digits = re.sub(r"\D", "", value)
+        if len(digits) < 6 or not re.fullmatch(r"[VEJPG]?-?[\d.\s]{5,18}", value):
+            raise forms.ValidationError("Ingresa una cédula válida (ejemplo: V-25123456).")
+        return value
+
+
+class LoyaltyTierForm(forms.ModelForm):
+    class Meta:
+        model = LoyaltyTier
+        fields = (
+            "name",
+            "min_orders",
+            "min_spent",
+            "discount_percent",
+            "badge_theme",
+            "perks",
+            "active",
+        )
+        widgets = {
+            "perks": forms.Textarea(attrs={"rows": 3}),
+        }
+
+
+class CustomerTierAssignmentForm(forms.Form):
+    profile = forms.ModelChoiceField(
+        queryset=CustomerProfile.objects.none(),
+        label="Cliente",
+    )
+    tier = forms.ModelChoiceField(
+        queryset=LoyaltyTier.objects.none(),
+        required=False,
+        label="Nivel asignado",
+    )
+    manual_override = forms.BooleanField(
+        required=False,
+        initial=True,
+        label="Fijar nivel manualmente (omite cálculo automático)",
+    )
+    reason = forms.CharField(
+        required=False,
+        max_length=240,
+        label="Motivo del ajuste",
+        widget=forms.TextInput(attrs={"placeholder": "Opcional: ej. Cliente recurrente VIP"}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["profile"].queryset = CustomerProfile.objects.select_related(
+            "user", "tier"
+        ).order_by("user__username")
+        self.fields["tier"].queryset = LoyaltyTier.objects.filter(active=True).order_by("rank")
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("manual_override") and not cleaned.get("tier"):
+            self.add_error("tier", "Selecciona un nivel cuando actives el ajuste manual.")
+        return cleaned

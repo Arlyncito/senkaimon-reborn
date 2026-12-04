@@ -25,6 +25,7 @@ urlpatterns = [
     path("juegos/", views.manage_recharge_games, name="recharge_games"),
     path("juegos/nuevo/", views.edit_recharge_game, name="recharge_game_create"),
     path("juegos/<int:pk>/editar/", views.edit_recharge_game, name="recharge_game_edit"),
+    path("niveles/", views.manage_customer_tiers, name="tiers"),
     path("roles/", views.manage_admin_roles, name="roles"),
     path(
         "api/departamentos/categorias/",
@@ -44,6 +45,7 @@ urlpatterns = [
     path("pedidos/", views.manage_orders, name="orders"),
     path("pedidos/<int:pk>/", views.order_detail, name="order_detail"),
     path("pedidos/<int:pk>/estado/", views.update_order_status, name="order_update_status"),
+    path("pedidos/<int:pk>/reintentar-recarga/", views.retry_topup_fulfillment, name="order_retry_topup"),
     path("pedidos/<int:pk>/observaciones/", views.add_order_note, name="order_add_note"),
     path("pedidos/<int:pk>/devoluciones/", views.register_order_return, name="order_return"),
     path("inventario/", views.manage_inventory, name="inventory"),

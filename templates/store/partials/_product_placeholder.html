@@ -1,0 +1,29 @@
+<div class="product-placeholder product-placeholder--{{ product.department.code }}">
+  <div class="placeholder-header">
+    <span>{{ product.department.name|truncatechars:20 }}</span>
+  </div>
+  <svg class="placeholder-blueprint" viewBox="0 0 140 88" fill="none" aria-hidden="true">
+    {% if product.department.code == "components" %}
+      <rect x="24" y="14" width="92" height="60" rx="8" stroke="currentColor" stroke-width="1.5" stroke-opacity="0.4"/>
+      <rect x="38" y="26" width="36" height="36" rx="5" stroke="currentColor" stroke-width="1.6"/>
+      <rect x="46" y="34" width="20" height="20" rx="2" stroke="currentColor" stroke-width="1.2" stroke-opacity="0.5"/>
+      <circle cx="94" cy="44" r="13" stroke="currentColor" stroke-width="1.6"/>
+      <circle cx="94" cy="44" r="4" fill="currentColor" fill-opacity="0.45"/>
+      <path d="M46 14V7M56 14V7M66 14V7M46 81v-7M56 81v-7M66 81v-7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    {% elif product.department.code == "peripherals" %}
+      <rect x="18" y="22" width="104" height="44" rx="9" stroke="currentColor" stroke-width="1.5" stroke-opacity="0.4"/>
+      <path d="M28 34h12M45 34h12M62 34h12M79 34h12M96 34h16M28 48h24M57 48h34M96 48h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    {% elif product.department.code == "gaming-digital" %}
+      <polygon points="70,10 110,30 110,60 70,78 30,60 30,30" stroke="currentColor" stroke-width="1.5" stroke-opacity="0.45"/>
+      <path d="M52 44h14m-7-7v14m22-5h.01m7-4h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    {% else %}
+      <rect x="30" y="14" width="80" height="46" rx="6" stroke="currentColor" stroke-width="1.5" stroke-opacity="0.45"/>
+      <path d="M70 60v11M52 71h36" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M42 44c12-16 21-13 28-2 7 9 14 9 28-7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+    {% endif %}
+  </svg>
+  <div class="placeholder-footer">
+    <span>{{ product.category.name|truncatechars:18 }}</span>
+    <code>{{ product.sku|default:product.brand|default:"SPEC"|truncatechars:18 }}</code>
+  </div>
+</div>

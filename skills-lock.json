@@ -1,0 +1,859 @@
+{
+  "skills": {
+    "address-sanitizer": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "73407f088a6ac917a512d79af683fb6035fa3020f8b521f635f229fae4023821",
+      "skillPath": "plugins/testing-handbook-skills/skills/address-sanitizer/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "adjudicate-regression": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "32a107b0a96f25cb45b0c3dc36dcf81a248a751c5aef260d11f4eaac4b269636",
+      "skillPath": "plugins/regression-hunt/skills/adjudicate-regression/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "aflpp": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "5d0cbc14b0d48d65dc2bee191f0151cb8ada0fbbc2f99879a25bbcd47ba672a0",
+      "skillPath": "plugins/testing-handbook-skills/skills/aflpp/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "agentic-actions-auditor": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "cc7b3d1a75443e02b5fbd5955adf64da393b4ed202ef7be152ac14a506b6ec95",
+      "skillPath": "plugins/agentic-actions-auditor/skills/agentic-actions-auditor/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "algorand-vulnerability-scanner": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "688598e063e64063f57e40678bc4d5b5b2345c65290a7e75c214ded967ed3395",
+      "skillPath": "plugins/building-secure-contracts/skills/algorand-vulnerability-scanner/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "atheris": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "934e2a11d624855ff8a196ae1313b4fa26730e23ab4242638f6dec10f1cd0a77",
+      "skillPath": "plugins/testing-handbook-skills/skills/atheris/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "audit-augmentation": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "a68dcf8cb57df065537085ad68f22646aff175d093a8f5ed80a6b1f5d13f86b4",
+      "skillPath": "plugins/trailmark/skills/audit-augmentation/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "audit-context-building": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "69aff40ecdbfcd0f03f231f9c68c9657512aa911752e68a83d2d912815cf47b6",
+      "skillPath": "plugins/audit-context-building/skills/audit-context-building/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "audit-prep-assistant": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "3a7dd12f1f6cf9dbb119fe8cc20fc60043b2c200f8046bac7d957f265f7f44ea",
+      "skillPath": "plugins/building-secure-contracts/skills/audit-prep-assistant/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "banner-design": {
+      "commit": "5b829a25718a9156c809403bc09d259ca87e89b7",
+      "computedHash": "4b22f6f48afc6fcd72e6f3ae106a4dca11b33b88221efded1f5c62d8f9afb50d",
+      "skillPath": ".claude/skills/banner-design/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "brainstorming": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "a7424777b7f81e3eb9b4556d29fe233553736d8255780d3e1feea190fef61fef",
+      "skillPath": "skills/brainstorming/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "brand": {
+      "commit": "5b829a25718a9156c809403bc09d259ca87e89b7",
+      "computedHash": "b721d41906980d52b9563fe81ecc0fb39785ac12151b936a8080e11c4d4c7b8f",
+      "skillPath": ".claude/skills/brand/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "burpsuite-project-parser": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "f7b944afd990803e0f339a7bdaae125eb9dda9f3b72af98f1c0a9d96b13bbdcf",
+      "skillPath": "plugins/burpsuite-project-parser/skills/burpsuite-project-parser/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "c-review": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "3572a40ee406b79aa406e3a971873fca3f13a1dc23f65cc8e94049a574bd95a8",
+      "skillPath": "plugins/c-review/skills/c-review/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "cairo-vulnerability-scanner": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "b8dc1925743962cae69955a8ab5105fbb69116871ce0b27ca094c2f89da7f04b",
+      "skillPath": "plugins/building-secure-contracts/skills/cairo-vulnerability-scanner/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "cargo-fuzz": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "aadcb6ae5be75f384a2c119e2d2cbb352d08c54af3a526b88d097ddbe2e613f4",
+      "skillPath": "plugins/testing-handbook-skills/skills/cargo-fuzz/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "chrome-mcp-troubleshooting": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "1f998a2a2854a33e2fd7123b51b87a889fa60ba30836316f295c791d33137362",
+      "skillPath": "plugins/chrome-mcp-troubleshooting/skills/chrome-mcp-troubleshooting/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "code-improver": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "8fe6d7be77e61acf1309ffee91d21d620d3374e2aa072c40392c8af0957b46c0",
+      "skillPath": "plugins/code-improver/skills/code-improver/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "code-maturity-assessor": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "70e3babb3aead1d6eb9901983c9f1b50cfc0e1f2ab32adfcb23698e32fc5e149",
+      "skillPath": "plugins/building-secure-contracts/skills/code-maturity-assessor/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "codeql": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "3aa08ccca1566c1bfe34bf6b2259098ae40fa5d64dce7bb4f7267828ed080a36",
+      "skillPath": "plugins/static-analysis/skills/codeql/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "constant-time-analysis": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "b2577b92161a1c35ca6327518c85760efd697efb6ff8e6d4be52e272f0cf8a87",
+      "skillPath": "plugins/constant-time-analysis/skills/constant-time-analysis/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "constant-time-testing": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "2ddb76df4a149893b7e9a61269511c0223010170c8b762fe43e2d08c76e1f3d5",
+      "skillPath": "plugins/testing-handbook-skills/skills/constant-time-testing/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "cosmos-vulnerability-scanner": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "1b23d47a43fd02e091aa53fe0d7a8251f001bcda17089aee1ec070138b681efc",
+      "skillPath": "plugins/building-secure-contracts/skills/cosmos-vulnerability-scanner/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "coverage-analysis": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "0cb16e44d959a426b56209677f097fc72bf07501f72e65f36f194d3e46a9457a",
+      "skillPath": "plugins/testing-handbook-skills/skills/coverage-analysis/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "crypto-protocol-diagram": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "c694cbbef9f076fdcbfd1de940ad7d1a8388b389f4ef90f384bba5ea6b1f7580",
+      "skillPath": "plugins/trailmark/skills/crypto-protocol-diagram/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "cvss-scoring": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "a78d83cb5a6e4eec8d4a3956e161f6472088c72d3355c7e227311b91d238e7a1",
+      "skillPath": "plugins/cvss-scoring/skills/cvss-scoring/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "design": {
+      "commit": "5b829a25718a9156c809403bc09d259ca87e89b7",
+      "computedHash": "9ae95b3297d9fb2ab5149e46d4819183072f9c977fa9db3df1d87686c57850c3",
+      "skillPath": ".claude/skills/design/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "design-system": {
+      "commit": "5b829a25718a9156c809403bc09d259ca87e89b7",
+      "computedHash": "41abb7818299cebc9268427cde906e0b382a1710ded84719c1adbf1b21e04a74",
+      "skillPath": ".claude/skills/design-system/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "devcontainer-setup": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "6c35391b1523809e7277574004f449d618565e533038b1fe727aa09135faad08",
+      "skillPath": "plugins/devcontainer-setup/skills/devcontainer-setup/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "diagnosing-superpowers": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "44d0295c3d59d6418f80c96e40d8e7b7ece99513ab6e63e5d04b1cf87cc5bbab",
+      "skillPath": "skills/diagnosing-superpowers/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "diagramming-code": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "e90cf8d22575159f324d6e0e94992f80bdfb59b8667983ae789172a3dd56f1a0",
+      "skillPath": "plugins/trailmark/skills/diagramming-code/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "differential-review": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "41b93cf300a463adf697abb9467fc281fd0b6cdadee1092db8f11619e9be4362",
+      "skillPath": "plugins/differential-review/skills/differential-review/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "dimensional-analysis": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "9ad531ac4083358dbe83dace4993dfd0eda125785f112f2ce2b1e17378330755",
+      "skillPath": "plugins/dimensional-analysis/skills/dimensional-analysis/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "dispatching-parallel-agents": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "d799e464fdfb0edc80b3b7ad7cce03e64ee07fc5db231c988688a81438503659",
+      "skillPath": "skills/dispatching-parallel-agents/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "dwarf-expert": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "6880f74b95d69f0f2a3c76bc183e000b6f052c32630476beb4f820aac88a0d68",
+      "skillPath": "plugins/dwarf-expert/skills/dwarf-expert/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "entry-point-analyzer": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "34619df7ec80de2e38a00ebbf3f6ac28bbe93ecfea1b4697aa29efdc0df39a13",
+      "skillPath": "plugins/entry-point-analyzer/skills/entry-point-analyzer/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "executing-plans": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "58b364f6e3f64602c7cfd0b34ceaad9de95d41fe7e4b46b274843ba19fc01ccc",
+      "skillPath": "skills/executing-plans/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "finishing-a-development-branch": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "7e24d821d45b8f10773edd9f1a4be2fac90eedae4f8fc8e70e34e27e44d3f3c0",
+      "skillPath": "skills/finishing-a-development-branch/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "firebase-apk-scanner": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "43d1d40248eeb198e1d556c6f5106de8ff106ba3a2f9be8353d29c54c53d00d8",
+      "skillPath": "plugins/firebase-apk-scanner/skills/firebase-apk-scanner/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "fp-check": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "364313e5f7c4ae2c1116f5934bb9722ccfa45afc008a7824c24d8820f09f37c0",
+      "skillPath": "plugins/fp-check/skills/fp-check/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "frontend-design": {
+      "commit": "6e83444ffacecd38b93d1be8381967de84a427f6",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "fuzzing-dictionary": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "c091d27b353fd0d99df479837c5b12390578b45ccc0d9242d97dae240847d3ea",
+      "skillPath": "plugins/testing-handbook-skills/skills/fuzzing-dictionary/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "fuzzing-obstacles": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "74002176604a2c58bc282e2d4db6b70d90ca176e8ed3f88c2377aa1fc11fe300",
+      "skillPath": "plugins/testing-handbook-skills/skills/fuzzing-obstacles/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "genotoxic": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "0a98b1f2a598abf46de9f90e4b66fb808a4adc179ce48568967065b82a75c780",
+      "skillPath": "plugins/trailmark/skills/genotoxic/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "gh-cli": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "1dd0c7d43c2dc7b2744bb19a65ea88918104e31bbcd681903f76c037ef86a5fd",
+      "skillPath": "plugins/gh-cli/skills/gh-cli/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "github-triage": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "b83e94f57921a9224b71fa46f141eb6e9d0e00763de7d36b14fc7940a571ff11",
+      "skillPath": "plugins/github-triage/skills/github-triage/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "goal-prompt": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "f9bcedee5b05358fab81c38d1d0f3db9e2a3308a104dbc60e7b7b0198d053c57",
+      "skillPath": "plugins/goal-prompt/skills/goal-prompt/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "graph-evolution": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "17126f01228e86562609f7271a3aa62a9caa82e5ce69940ff3d5acf143ae6784",
+      "skillPath": "plugins/trailmark/skills/graph-evolution/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "guidelines-advisor": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "6ecbf533b1d7ffbc08b791a1c2f7ba4a81a57b22086ca99676102b7f1478e00b",
+      "skillPath": "plugins/building-secure-contracts/skills/guidelines-advisor/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "harness-writing": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "d7e16c5f1512ca5eb62d3133bdca84f9891c486fa0a070b1b284dccf816a30cc",
+      "skillPath": "plugins/testing-handbook-skills/skills/harness-writing/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "hunt-regressions": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "d7ed6e682351443641c29a18729a13b8c62a7a5227d87c31ea9391e0d4e505cb",
+      "skillPath": "plugins/regression-hunt/skills/hunt-regressions/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "implement-patch": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "887bc5987a41970508fffbbcd4bca9b930a351ba1ea76bfc1be384ef24d88841",
+      "skillPath": "plugins/patching-bugs/skills/implement-patch/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "interpreting-culture-index": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "b06127d2552b8c31f769aea4752413fc0e549d15086c6fcf53476d79e800c7a4",
+      "skillPath": "plugins/culture-index/skills/interpreting-culture-index/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "let-fate-decide": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "24d01a113222e8c33ea28e942811c73e384ad05024fc2bd79384f31c628bda0e",
+      "skillPath": "plugins/let-fate-decide/skills/let-fate-decide/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "libafl": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "7e96da66ee92ecced0c679e3260a89099b4ec6f18722ff6e055e7ec029b1bc65",
+      "skillPath": "plugins/testing-handbook-skills/skills/libafl/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "libfuzzer": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "517824953bf8ca541f9d23bc64068474357329b802c37ea6ca4a5c70222dfd07",
+      "skillPath": "plugins/testing-handbook-skills/skills/libfuzzer/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "mermaid-to-proverif": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "a8cfce2a989e1f9684781b7b69ec75ffb32a99aeb8d7062e598ad2ece3c89660",
+      "skillPath": "plugins/trailmark/skills/mermaid-to-proverif/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "modern-cpp": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "33d005f91709c390b9bfe1da5fe5268307f04855afc967d5b7fb544f501b7425",
+      "skillPath": "plugins/modern-cpp/skills/modern-cpp/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "modern-python": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "6f78e1948cc291dfc71672a87f83a02de3cec01545ed289312ce432d129ec00b",
+      "skillPath": "plugins/modern-python/skills/modern-python/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "mutation-testing": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "e1d35d62f37194bf39f256bc3f9e35567506e5b2fae042c36e0bf2264658bd09",
+      "skillPath": "plugins/mutation-testing/skills/mutation-testing/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "open-sourcing": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "3ac109d34a725a99a52ab9799e74859e56d99d5f4ea0ba5039cc42be7361e629",
+      "skillPath": "plugins/open-sourcing/skills/open-sourcing/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "ossfuzz": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "26b8100e11f0f08f09a410497b048fb307c6e30d96dd559233550a7fdb8b8694",
+      "skillPath": "plugins/testing-handbook-skills/skills/ossfuzz/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "patching-bugs": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "96b8d9b1670c6a7b8062c4be128ea14f00cd09378ce92ff73ca4dc10e9e449a4",
+      "skillPath": "plugins/patching-bugs/skills/patching-bugs/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "post-patch-validation": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "f22fc753c2eba33bd77dc7313ea92ba3402117c787213d4bfc78f1c854f31e5a",
+      "skillPath": "plugins/post-patch-validation/skills/post-patch-validation/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "pr-improver": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "24abe4cbe388ab15d70677da9257be9f632aa88f214dbc35dda6ecd8b1fa1b09",
+      "skillPath": "plugins/code-improver/skills/pr-improver/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "prepare-regression": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "b9a8c9d7bac4da796402c7f207c4a068787bf9cfef71eaabc86db69c2feda22e",
+      "skillPath": "plugins/regression-hunt/skills/prepare-regression/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "property-based-testing": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "1fadba845ba4a8f8916bb58f5b61dda6142780851ffb6a5a5ff82574b7798bfa",
+      "skillPath": "plugins/property-based-testing/skills/property-based-testing/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "prove-patch": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "a63515f358a640e57bbbcefc6a6ef43a47c1796715b3749a732b15991945ba92",
+      "skillPath": "plugins/patching-bugs/skills/prove-patch/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "receiving-code-review": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "528d336858d6f7d22cfcb887a249409ce682cb7d37a939cb15a82f2576a35876",
+      "skillPath": "skills/receiving-code-review/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "regression-hunt": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "898d2d214b7c672e3970a9cd85c62002a83cf5fb5fec7bc2aee2cf008c24b12b",
+      "skillPath": "plugins/regression-hunt/skills/regression-hunt/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "replay-regression": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "0be8ee8765118e1651ac17b66f8fcf609bbee20f44eca35a59ea490101333e50",
+      "skillPath": "plugins/regression-hunt/skills/replay-regression/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "report-regressions": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "97eff90948ec9d2a69a3067c0817d83301fa049d7893f7dc6b42f2919ea0e7f0",
+      "skillPath": "plugins/regression-hunt/skills/report-regressions/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "reproduce-bug": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "d30a7683fbed5e7585d1358f82ccb076d44ec921ef208c2640671a7ed0e3c8ab",
+      "skillPath": "plugins/patching-bugs/skills/reproduce-bug/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "reproduce-regression": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "101588143653da03a2479853b36c78766f26fa88a4775963c854eecddb949db2",
+      "skillPath": "plugins/regression-hunt/skills/reproduce-regression/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "requesting-code-review": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "32bcc25e8c3315d0150f646ee0067c9d4bfbc7719c34012db9c202e17cce8a14",
+      "skillPath": "skills/requesting-code-review/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "review-walkthrough": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "a50d41da77eb5155266a729eb9bc484fffb1d80f97594dc1cff8e022547c3495",
+      "skillPath": "plugins/review-walkthrough/skills/review-walkthrough/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "rust-review": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "76c1eca6f7544650022e51013ab967a6672845ea46d56de600caff171fa924cd",
+      "skillPath": "plugins/rust-review/skills/rust-review/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "ruzzy": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "ef60244ff5198bc5c52ff0bd2a79ce8cfa83a881ec87bc5bfae820623fde024d",
+      "skillPath": "plugins/testing-handbook-skills/skills/ruzzy/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "sarif-parsing": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "86b55fe4f5a443ac39bc8d62dc113a854e8df49b4d9efe2941d15766604baee1",
+      "skillPath": "plugins/static-analysis/skills/sarif-parsing/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "second-opinion": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "97b06cbf0dc8d1298bab56f3c6b6e3a443967322446b951a4d18454eb4f4dac3",
+      "skillPath": "plugins/second-opinion/skills/second-opinion/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "secure-workflow-guide": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "f4577cd81869a265e6e0decc842d6fa07dedf1bc8248c685b2af17c545398a22",
+      "skillPath": "plugins/building-secure-contracts/skills/secure-workflow-guide/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "semgrep": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "6ce4dd995d671502bec8f33fa13d66ddf3d0e23e2d91a7d9c0531ae9ac547985",
+      "skillPath": "plugins/static-analysis/skills/semgrep/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "semgrep-rule-creator": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "79a1c87020356968bfba7e6d20bed9b177cfb0318770ee59d96f7786e06a08fd",
+      "skillPath": "plugins/semgrep-rule-creator/skills/semgrep-rule-creator/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "semgrep-rule-variant-creator": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "7f0280408e6f3a9928e54051d03aef6ce5e81079c1557fad7c64f2af2ed16adb",
+      "skillPath": "plugins/semgrep-rule-variant-creator/skills/semgrep-rule-variant-creator/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "sharp-edges": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "fa36c2d4f9fa315eebcf03b4687dc760ff6b5805de69a3d2614a6b0fce695c6d",
+      "skillPath": "plugins/sharp-edges/skills/sharp-edges/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "skill-improver": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "967032928b6a0b522c6e72bb1d4c6d4a12d2b20f80a775dd3c2f16cdfd549122",
+      "skillPath": "plugins/code-improver/skills/skill-improver/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "slicing-code-context": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "93acef93315096fa6f4d61cf3e4da9eb965ee1d1b6e0f7ba3bc639826d7881e7",
+      "skillPath": "plugins/trailmark/skills/slicing-code-context/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "slides": {
+      "commit": "5b829a25718a9156c809403bc09d259ca87e89b7",
+      "computedHash": "059825b15a508a5f1533ab646f968ffcbcdbb8eadd76c2d122151bfbcf19d287",
+      "skillPath": ".claude/skills/slides/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "solana-vulnerability-scanner": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "f5d8034a25fd6027df81352eec14b83fe1eacac762fba105a7c7ea65bffa0584",
+      "skillPath": "plugins/building-secure-contracts/skills/solana-vulnerability-scanner/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "spec-to-code-compliance": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "73485ad724626ad99344c5ab6221c6fe20067827661c8d8e46137ee5d27f0f25",
+      "skillPath": "plugins/spec-to-code-compliance/skills/spec-to-code-compliance/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "subagent-driven-development": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "da0ad5e635b6ff70c2b6dbf25e51ae6ca1cad6beebfc61a791195675468c492e",
+      "skillPath": "skills/subagent-driven-development/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "substrate-vulnerability-scanner": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "a8790c69710bd022c9f7d569e8f3edea94a3c3f41d0984ec72b421c32e7d3f1a",
+      "skillPath": "plugins/building-secure-contracts/skills/substrate-vulnerability-scanner/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "supply-chain-risk-auditor": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "8a15fe1e5cb75e02781bcf4d823a3ea32095c2e16c964c49182312f666aff866",
+      "skillPath": "plugins/supply-chain-risk-auditor/skills/supply-chain-risk-auditor/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "systematic-debugging": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "79ff0583175346e39431b0dc713b223edd1bd7a7ea2b6c8b78b2fb9a3fed6782",
+      "skillPath": "skills/systematic-debugging/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "taint-trace": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "0bbf5b72dc71e7768b2d910e77d8648e2c5599aede4d10d17364ea17804bae5e",
+      "skillPath": "plugins/trailmark/skills/taint-trace/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "test-driven-development": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "2782702b2cf69ace085ed30d067b6f8bfd2d777ad51770fc5bdae9cb5c1b5c04",
+      "skillPath": "skills/test-driven-development/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "testing-handbook-generator": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "d1a7e67b4068c72178f43326909876f1e797dd665f1c30f8f0a9a5daf1bb5e6d",
+      "skillPath": "plugins/testing-handbook-skills/skills/testing-handbook-generator/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "theme-factory": {
+      "commit": "6e83444ffacecd38b93d1be8381967de84a427f6",
+      "computedHash": "f426a07c06316201360be19324f2689c5bd3ab2d1669848c9383c321efa4386f",
+      "skillPath": "skills/theme-factory/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "token-integration-analyzer": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "b881209777fda9af2e4a21bb253d5ddb50277f1ba98ef8b8359784e7502c48c0",
+      "skillPath": "plugins/building-secure-contracts/skills/token-integration-analyzer/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "ton-vulnerability-scanner": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "2523b944b248587be5a8fa791b3fd6b7593807d89cd32d4e3da26ce85cfeabc8",
+      "skillPath": "plugins/building-secure-contracts/skills/ton-vulnerability-scanner/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "trailmark": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "87050da0e72cba4620693e0c7227ec63658bd7c661601ce41e2eca3bc93aa346",
+      "skillPath": "plugins/trailmark/skills/trailmark/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "trailmark-finding-triage": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "38363e0933116709d92a2c094bd44d710f5670d39b5c9ac76cf95ab6a47f8b9f",
+      "skillPath": "plugins/trailmark/skills/trailmark-finding-triage/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "trailmark-review-gate": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "70e27f279626e9a8a88581ef412b0b0458700ef0938a6f9273dd27f9d5953e5e",
+      "skillPath": "plugins/trailmark/skills/trailmark-review-gate/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "trailmark-structural": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "711d66ad3a6308d51bff2885b9b97c82c42d392282c6b0575d6f488a3e427b5a",
+      "skillPath": "plugins/trailmark/skills/trailmark-structural/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "trailmark-summary": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "fbe22534715b430753269ba2fcf626b5233d4b33f191dcbd55418c1d8c04bbda",
+      "skillPath": "plugins/trailmark/skills/trailmark-summary/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "trailmark-variant-neighborhood": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "facb842b2ceb470b4ea2abeae8212fa86a3519ac285712e3fc2324ecf1193ac3",
+      "skillPath": "plugins/trailmark/skills/trailmark-variant-neighborhood/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "ui-styling": {
+      "commit": "5b829a25718a9156c809403bc09d259ca87e89b7",
+      "computedHash": "3f83a2e04d71198be3095a47555d35822e43b6e2015e95b5a4cd2bd8177ae2e0",
+      "skillPath": ".claude/skills/ui-styling/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "ui-ux-pro-max": {
+      "commit": "5b829a25718a9156c809403bc09d259ca87e89b7",
+      "computedHash": "b4f1a766c13496140a75cae913925c22398f393cf068de5aba80c30f526ae327",
+      "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "using-git-worktrees": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "b69324cb5e5ba5b846fc2ae2811616008dc6f19858245100e472713190d4c9e4",
+      "skillPath": "skills/using-git-worktrees/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "using-superpowers": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "6a9104fac7e16c3cec2bc118943aefd331cac35b4cfabd427cea4dc16337c6a5",
+      "skillPath": "skills/using-superpowers/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "validate-bug": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "5429fc3cde3862cf20e385d7775fc6d7b48686ee4994c23455730855b584073e",
+      "skillPath": "plugins/patching-bugs/skills/validate-bug/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "variant-analysis": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "3ec9c49ed7d71c732de360696f76a26252143077b293c063532de579c6a47e95",
+      "skillPath": "plugins/variant-analysis/skills/variant-analysis/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "vector-forge": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "ba078d712004d8043205486825e961bad8f54d2dad297380e9f672f9ba808aba",
+      "skillPath": "plugins/trailmark/skills/vector-forge/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "verification-before-completion": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "09b0e3a4689c1c38a3b8fc6ef57a1d4165aa33c0013d546dbde9dd348941a319",
+      "skillPath": "skills/verification-before-completion/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "vulnerability-triage-brocards": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "c7aec7fa5cf3431e388c5c4622fdcf4d12d61e0cd7360b71ca8652e82fa52d0a",
+      "skillPath": "plugins/vulnerability-triage-brocards/skills/vulnerability-triage-brocards/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "web-design-guidelines": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "writing-lean-proofs": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "e1cd38c51056d52fc1cf7840ad7af69b598a2a59de296c95244d7a9de14f05fa",
+      "skillPath": "plugins/writing-lean-proofs/skills/writing-lean-proofs/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "writing-plans": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "ef082ddb5354d736059397133b3682e8a0c85c57906affe47c9da354cbb7c91e",
+      "skillPath": "skills/writing-plans/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "writing-skills": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "50d87a4c2c6a9d60156ccfdbe844e0a11678968157e494a8a8c02377c273483a",
+      "skillPath": "skills/writing-skills/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "wycheproof": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "a859a5519f41a3da685dc566f71b1234c5bf2d5e555624ece416301cac195bb8",
+      "skillPath": "plugins/testing-handbook-skills/skills/wycheproof/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "yara-rule-authoring": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "caae36bcb70dd1e8470a0625f523421dfcbff4f155b30def7465b1e44078032c",
+      "skillPath": "plugins/yara-authoring/skills/yara-rule-authoring/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "zeroize-audit": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "1c5129ed15b742f70ef4d8d0a25b540f4953333fdd1a6aec82bdf3f9d20279ff",
+      "skillPath": "plugins/zeroize-audit/skills/zeroize-audit/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

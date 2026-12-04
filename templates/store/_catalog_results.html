@@ -2,13 +2,19 @@
   <div class="product-grid">
     {% for product in products %}{% include "store/product_card.html" %}{% endfor %}
   </div>
-  {% if page_obj.paginator.num_pages > 1 %}
-    <nav class="catalog-pagination" aria-label="Páginas del catálogo">
-      {% if page_obj.has_previous %}<a href="?{% if pagination_query %}{{ pagination_query }}&{% endif %}page={{ page_obj.previous_page_number }}" data-catalog-page>← Anterior</a>{% endif %}
-      <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
-      {% if page_obj.has_next %}<a href="?{% if pagination_query %}{{ pagination_query }}&{% endif %}page={{ page_obj.next_page_number }}" data-catalog-page>Siguiente →</a>{% endif %}
-    </nav>
-  {% endif %}
+  {% include "store/partials/_pagination.html" with page_obj=page_obj query_string=pagination_query anchor="#catalogo" is_ajax_catalog=True aria_label="Páginas del catálogo" %}
 {% else %}
-  <div class="empty-state"><span class="empty-mark">S</span><h3>{% if selected_department or selected_category or search or discounted or selected_brand or selected_condition %}Aún no encontramos productos con esos filtros.{% else %}Tu catálogo empieza aquí.{% endif %}</h3><p>{% if selected_department or selected_category or search or discounted or selected_brand or selected_condition %}Prueba con otros términos o borra los filtros. Si buscas algo específico, podemos ayudarte.{% else %}Los productos y precios se mostrarán aquí cuando los agregues desde tu panel privado. No publicamos inventario ficticio.{% endif %}</p>{% if config.whatsapp %}<a class="button button-dark" href="https://wa.me/{{ config.whatsapp }}?text=Hola%2C%20quiero%20consultar%20por%20el%20cat%C3%A1logo" target="_blank" rel="noopener">Consultar por WhatsApp ↗</a>{% endif %}</div>
+  <div class="empty-state">
+    <span class="empty-mark" aria-hidden="true">S</span>
+    <h3>{% if selected_department or selected_category or search or discounted or selected_brand or selected_condition %}Aún no encontramos productos con esos filtros.{% else %}Tu catálogo empieza aquí.{% endif %}</h3>
+    <p>{% if selected_department or selected_category or search or discounted or selected_brand or selected_condition %}Prueba con otros términos o borra los filtros. Si buscas algo específico, podemos ayudarte.{% else %}Los productos y precios se mostrarán aquí cuando los agregues desde tu panel privado. No publicamos inventario ficticio.{% endif %}</p>
+    <div class="empty-state-actions">
+      {% if selected_department or selected_category or search or discounted or selected_brand or selected_condition %}
+        <a class="button button-quiet" href="{% url 'store:home' %}#catalogo">Ver todo el catálogo</a>
+      {% endif %}
+      {% if config.whatsapp %}
+        <a class="button button-dark" href="https://wa.me/{{ config.whatsapp }}?text=Hola%2C%20quiero%20consultar%20por%20el%20cat%C3%A1logo" target="_blank" rel="noopener">Consultar por WhatsApp ↗</a>
+      {% endif %}
+    </div>
+  </div>
 {% endif %}

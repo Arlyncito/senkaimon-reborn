@@ -1,9 +1,24 @@
 {
   "name": "senkaimon-reborn",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "SENKAIMON REBORN — tienda Django",
+  "type": "module",
+  "description": "SENKAIMON REBORN — Studio storefront & operations platform",
   "scripts": {
-    "start": "python manage.py runserver"
+    "start": "py -3.13 manage.py runserver",
+    "dev:assets": "vite build --watch",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/three": "^0.174.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.8.0",
+    "vite": "^6.2.0"
+  },
+  "dependencies": {
+    "lucide": "^0.483.0",
+    "three": "^0.174.0"
   }
 }

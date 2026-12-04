@@ -1,42 +1,62 @@
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
 
+from django.conf import settings as django_settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
+from django.db.models import Count, Q, Sum
+from django.urls import reverse
 from django.utils import timezone
 
 from .models import (
     AdminNotification,
+    CustomerProfile,
     InventoryMovement,
+    LoyaltyTier,
     Order,
     OrderInternalNote,
     OrderLineItem,
     OrderStatusHistory,
     Product,
+    RechargePackage,
     Review,
     ReviewModerationEvent,
+    StoreSettings,
+    TierAuditEvent,
 )
+from .topup_providers import get_provider
 
 
 ORDER_TRANSITIONS = {
     Order.Status.PENDING_CONTACT: {
         Order.Status.UNDER_REVIEW,
         Order.Status.WAITING_CONFIRMATION,
+        Order.Status.PAID,
         Order.Status.CONFIRMED,
         Order.Status.CANCELLED,
     },
     Order.Status.UNDER_REVIEW: {
         Order.Status.PENDING_CONTACT,
         Order.Status.WAITING_CONFIRMATION,
+        Order.Status.PAID,
         Order.Status.CONFIRMED,
         Order.Status.CANCELLED,
     },
     Order.Status.WAITING_CONFIRMATION: {
         Order.Status.UNDER_REVIEW,
+        Order.Status.PAID,
         Order.Status.CONFIRMED,
         Order.Status.CANCELLED,
     },
+    Order.Status.PAID: {
+        Order.Status.CONFIRMED,
+        Order.Status.PREPARING,
+        Order.Status.IN_PROCESS,
+        Order.Status.COMPLETED,
+        Order.Status.CANCELLED,
+    },
     Order.Status.CONFIRMED: {
+        Order.Status.PAID,
         Order.Status.PREPARING,
         Order.Status.IN_PROCESS,
         Order.Status.COMPLETED,
@@ -58,8 +78,14 @@ ORDER_TRANSITIONS = {
 
 def _lock_if_supported(queryset):
     if connection.features.has_select_for_update:
+        if connection.features.has_select_for_update_of:
+            return queryset.select_for_update(of=("self",))
         return queryset.select_for_update()
     return queryset
+
+
+def lock_queryset_if_supported(queryset):
+    return _lock_if_supported(queryset)
 
 
 def create_admin_notification(*, event_key, category, level, title, message, target_url):
@@ -168,19 +194,23 @@ def record_inventory_movement(
                 raise ValidationError({
                     "order": "No hay una salida de inventario de este producto que pueda devolverse."
                 })
-            already_returned = order.inventory_movements.filter(
-                order_line=order_line,
-                movement_type=InventoryMovement.MovementType.RETURN,
-            ).values_list("quantity", flat=True)
-            returned_quantity = sum(already_returned)
+            returned_line_qty = (
+                order.inventory_movements.filter(
+                    order_line=order_line,
+                    movement_type=InventoryMovement.MovementType.RETURN,
+                ).aggregate(total=Sum("quantity"))["total"]
+                or 0
+            )
+            returned_product_qty = (
+                order.inventory_movements.filter(
+                    product=product,
+                    movement_type=InventoryMovement.MovementType.RETURN,
+                ).aggregate(total=Sum("quantity"))["total"]
+                or 0
+            )
             if (
-                quantity + returned_quantity > order_line.quantity
-                or quantity + sum(
-                    order.inventory_movements.filter(
-                        product=product,
-                        movement_type=InventoryMovement.MovementType.RETURN,
-                    ).values_list("quantity", flat=True)
-                ) > deducted_movement.quantity
+                quantity + returned_line_qty > order_line.quantity
+                or quantity + returned_product_qty > deducted_movement.quantity
             ):
                 raise ValidationError({"quantity": "La devolución supera la cantidad registrada en el pedido."})
         elif order is not None and movement_type != InventoryMovement.MovementType.EXIT:
@@ -270,7 +300,7 @@ def change_order_status(*, order_id, new_status, actor, note=""):
                     continue
                 quantities[product.pk] += line.quantity
                 products[product.pk] = product
-            for product_id, quantity in quantities.items():
+            for product_id, quantity in sorted(quantities.items()):
                 product = _lock_if_supported(
                     Product.objects.select_related("availability_status")
                 ).get(pk=product_id)
@@ -305,6 +335,120 @@ def change_order_status(*, order_id, new_status, actor, note=""):
                 level=AdminNotification.Level.WARNING,
                 title="Pedido cancelado",
                 message=f"El pedido {order.reference} fue cancelado.",
+                target_url=f"/admin/pedidos/{order.pk}/",
+            )
+        if order.user_id and (
+            new_status in QUALIFIED_TIER_STATUSES or previous_status in QUALIFIED_TIER_STATUSES
+        ):
+            sync_customer_tier(
+                order.user,
+                actor=actor,
+                reason=f"Actualización tras pedido {order.reference} ({order.get_status_display()}).",
+            )
+    if new_status == Order.Status.PAID:
+        fulfill_topup_order(order_id=order.pk, actor=actor)
+    return Order.objects.get(pk=order.pk)
+
+
+def fulfill_topup_order(*, order_id, actor=None, force_retry=False):
+    """Idempotent automated Direct Top-Up dispatch protected by transaction.atomic + select_for_update."""
+    with transaction.atomic():
+        order = _lock_if_supported(Order.objects.all()).get(pk=order_id)
+        if order.status != Order.Status.PAID:
+            return order
+        if order.fulfillment_status == Order.FulfillmentStatus.DELIVERED or order.provider_tx_id:
+            return order
+        if order.fulfillment_status == Order.FulfillmentStatus.PROCESSING and not force_retry:
+            return order
+
+        recharge_lines = list(
+            order.lines.select_related("product", "product__recharge_package", "product__recharge_package__game")
+            .filter(product__recharge_package__isnull=False)
+            .order_by("pk")
+        )
+        if not recharge_lines:
+            return order
+
+        order.fulfillment_status = Order.FulfillmentStatus.PROCESSING
+        order.save(update_fields=("fulfillment_status", "updated_at"))
+
+        logs = list(order.fulfillment_response.get("attempts", [])) if isinstance(order.fulfillment_response, dict) else []
+        all_delivered = True
+        any_failed = False
+        any_manual = False
+        tx_ids = []
+
+        for line in recharge_lines:
+            package: RechargePackage = line.product.recharge_package
+            provider = get_provider(package.provider_code or None)
+            try:
+                res = provider.fulfill_order(order, line, package)
+            except Exception as exc:
+                any_failed = True
+                all_delivered = False
+                logs.append({
+                    "at": timezone.now().isoformat(),
+                    "provider": provider.code,
+                    "sku": package.provider_sku,
+                    "status": "FAILED",
+                    "message": str(exc),
+                })
+                continue
+
+            logs.append({
+                "at": timezone.now().isoformat(),
+                "provider": provider.code,
+                "sku": package.provider_sku,
+                "status": res.status,
+                "provider_tx_id": res.provider_tx_id,
+                "message": res.message,
+                "raw": res.raw,
+            })
+            if res.provider_tx_id:
+                tx_ids.append(res.provider_tx_id)
+            if res.status == Order.FulfillmentStatus.DELIVERED:
+                continue
+            if res.status == Order.FulfillmentStatus.MANUAL:
+                all_delivered = False
+                any_manual = True
+            else:
+                all_delivered = False
+                any_failed = True
+
+        if all_delivered and tx_ids:
+            order.fulfillment_status = Order.FulfillmentStatus.DELIVERED
+            order.provider_tx_id = ", ".join(tx_ids)[:120]
+        elif any_failed:
+            order.fulfillment_status = Order.FulfillmentStatus.FAILED
+        elif any_manual:
+            order.fulfillment_status = Order.FulfillmentStatus.MANUAL
+        else:
+            order.fulfillment_status = Order.FulfillmentStatus.FAILED
+
+        order.fulfillment_response = {"attempts": logs}
+        order.save(
+            update_fields=(
+                "fulfillment_status",
+                "provider_tx_id",
+                "fulfillment_response",
+                "updated_at",
+            )
+        )
+        OrderStatusHistory.objects.create(
+            order=order,
+            previous_status=order.status,
+            new_status=order.status,
+            actor=actor,
+            note=f"Despacho automático de recarga: {order.get_fulfillment_status_display()}"
+            + (f" (TX: {order.provider_tx_id})" if order.provider_tx_id else ""),
+        )
+        if order.fulfillment_status == Order.FulfillmentStatus.FAILED:
+            create_admin_notification(
+                event_key=f"topup-failed:{order.pk}:{len(logs)}",
+                category=AdminNotification.Category.ORDER,
+                level=AdminNotification.Level.WARNING,
+                title="Fallo en despacho de recarga",
+                message=f"La recarga del pedido {order.reference} quedó en FAILED y requiere reintento.",
                 target_url=f"/admin/pedidos/{order.pk}/",
             )
         return order
@@ -417,4 +561,292 @@ def verify_review_purchase(*, review_id, order_id, moderator):
             note=f"Compra verificada con el pedido {order.reference}.",
         )
         return review
+
+
+QUALIFIED_TIER_STATUSES = (
+    Order.Status.PAID,
+    Order.Status.CONFIRMED,
+    Order.Status.PREPARING,
+    Order.Status.IN_PROCESS,
+    Order.Status.COMPLETED,
+)
+
+DEFAULT_LOYALTY_TIERS = (
+    {
+        "code": "bronze",
+        "name": "Bronce",
+        "rank": 1,
+        "min_orders": 0,
+        "min_spent": Decimal("0.00"),
+        "discount_percent": Decimal("0.00"),
+        "badge_theme": LoyaltyTier.BadgeTheme.BRONZE,
+        "perks": "Historial centralizado de pedidos\nFavoritos sincronizados entre sesiones\nAtención directa por WhatsApp",
+    },
+    {
+        "code": "silver",
+        "name": "Plata",
+        "rank": 2,
+        "min_orders": 2,
+        "min_spent": Decimal("250.00"),
+        "discount_percent": Decimal("3.00"),
+        "badge_theme": LoyaltyTier.BadgeTheme.SILVER,
+        "perks": "3% de beneficio adicional en pedidos desde la tienda\nPrioridad en revisión de solicitudes\nSincronización completa de builds y favoritos",
+    },
+    {
+        "code": "gold",
+        "name": "Oro",
+        "rank": 3,
+        "min_orders": 5,
+        "min_spent": Decimal("750.00"),
+        "discount_percent": Decimal("6.00"),
+        "badge_theme": LoyaltyTier.BadgeTheme.GOLD,
+        "perks": "6% de beneficio adicional automático en servidor\nAsesoría dedicada de compatibilidad PC\nAcceso anticipado a lotes limitados",
+    },
+    {
+        "code": "elite",
+        "name": "Élite VIP",
+        "rank": 4,
+        "min_orders": 10,
+        "min_spent": Decimal("1800.00"),
+        "discount_percent": Decimal("10.00"),
+        "badge_theme": LoyaltyTier.BadgeTheme.VOLT,
+        "perks": "10% de beneficio adicional automático en servidor\nCanal preferencial en stock y recargas\nRevisión prioritaria de garantías y armado",
+    },
+)
+
+
+def ensure_default_tiers():
+    for spec in DEFAULT_LOYALTY_TIERS:
+        LoyaltyTier.objects.get_or_create(code=spec["code"], defaults=spec)
+    return LoyaltyTier.objects.filter(active=True).order_by("rank", "min_orders")
+
+
+def get_or_create_customer_profile(user):
+    ensure_default_tiers()
+    default_tier = LoyaltyTier.objects.filter(active=True).order_by("rank", "min_orders").first()
+    profile, created = CustomerProfile.objects.select_related("tier").get_or_create(
+        user=user,
+        defaults={"tier": default_tier},
+    )
+    if not created and profile.tier_id is None and default_tier is not None and not profile.manual_tier:
+        profile.tier = default_tier
+        profile.save(update_fields=("tier", "updated_at"))
+    return profile
+
+
+def sync_customer_tier(user, *, actor=None, reason="Actualización automática por historial"):
+    if user is None or not getattr(user, "pk", None):
+        return None
+    ensure_default_tiers()
+    with transaction.atomic():
+        get_or_create_customer_profile(user)
+        profile = _lock_if_supported(
+            CustomerProfile.objects.select_related("tier")
+        ).get(user=user)
+        stats = Order.objects.filter(
+            user=user, status__in=QUALIFIED_TIER_STATUSES
+        ).aggregate(order_count=Count("pk"), spent=Sum("total"))
+        orders_count = int(stats["order_count"] or 0)
+        spent = stats["spent"] or Decimal("0.00")
+
+        profile.completed_orders_count = orders_count
+        profile.lifetime_spent = spent
+        update_fields = ["completed_orders_count", "lifetime_spent", "updated_at"]
+
+        if not profile.manual_tier:
+            active_tiers = list(LoyaltyTier.objects.filter(active=True).order_by("-rank", "-discount_percent"))
+            target_tier = None
+            for tier in active_tiers:
+                if orders_count >= tier.min_orders or spent >= tier.min_spent:
+                    target_tier = tier
+                    break
+            if target_tier is None and active_tiers:
+                target_tier = active_tiers[-1]
+
+            if (profile.tier_id or None) != (target_tier.pk if target_tier else None):
+                previous_name = profile.tier.name if profile.tier_id else ""
+                profile.tier = target_tier
+                update_fields.append("tier")
+                TierAuditEvent.objects.create(
+                    profile=profile,
+                    previous_tier_name=previous_name,
+                    new_tier_name=target_tier.name if target_tier else "",
+                    manual_override=False,
+                    reason=str(reason or "")[:240],
+                    actor=actor,
+                )
+
+        profile.save(update_fields=update_fields)
+        return profile
+
+
+def assign_customer_tier(*, profile_id, tier_id=None, manual_override=True, reason="", actor=None):
+    reason = str(reason or "").strip()
+    if len(reason) > 240:
+        raise ValidationError({"reason": "El motivo no puede superar 240 caracteres."})
+    with transaction.atomic():
+        profile = _lock_if_supported(
+            CustomerProfile.objects.select_related("tier", "user")
+        ).get(pk=profile_id)
+        previous_name = profile.tier.name if profile.tier_id else ""
+
+        if not manual_override:
+            profile.manual_tier = False
+            profile.save(update_fields=("manual_tier", "updated_at"))
+            updated = sync_customer_tier(
+                profile.user,
+                actor=actor,
+                reason=reason or "Reactivado cálculo automático de nivel.",
+            )
+            if previous_name != (updated.tier.name if updated and updated.tier_id else ""):
+                return updated
+            TierAuditEvent.objects.create(
+                profile=profile,
+                previous_tier_name=previous_name,
+                new_tier_name=updated.tier.name if updated and updated.tier_id else "",
+                manual_override=False,
+                reason=reason or "Reactivado cálculo automático de nivel.",
+                actor=actor,
+            )
+            return updated
+
+        new_tier = LoyaltyTier.objects.filter(pk=tier_id).first() if tier_id else None
+        if new_tier is None:
+            raise ValidationError({"tier": "Selecciona un nivel válido."})
+        profile.tier = new_tier
+        profile.manual_tier = True
+        profile.save(update_fields=("tier", "manual_tier", "updated_at"))
+        TierAuditEvent.objects.create(
+            profile=profile,
+            previous_tier_name=previous_name,
+            new_tier_name=new_tier.name,
+            manual_override=True,
+            reason=reason or f"Nivel ajustado manualmente a {new_tier.name}.",
+            actor=actor,
+        )
+        return profile
+
+
+def calculate_tier_discount(user, post_promo_total, *, lock_profile=False):
+    if not getattr(user, "is_authenticated", False) or post_promo_total <= 0:
+        return Decimal("0.00"), "", ""
+    queryset = CustomerProfile.objects.select_related("tier").filter(user=user)
+    if lock_profile:
+        queryset = _lock_if_supported(queryset)
+    profile = queryset.first()
+    if not profile or not profile.tier_id or not profile.tier.active:
+        return Decimal("0.00"), "", ""
+    percent = profile.tier.discount_percent or Decimal("0.00")
+    if percent <= 0:
+        return Decimal("0.00"), profile.tier.code, profile.tier.name
+    discount = (post_promo_total * percent / Decimal("100")).quantize(Decimal("0.01"))
+    discount = min(post_promo_total, max(Decimal("0.00"), discount))
+    return discount, profile.tier.code, profile.tier.name
+
+
+def get_launch_readiness():
+    """Return live technical and business readiness checks for store launch."""
+    store_cfg = StoreSettings.current()
+    cache_backend = django_settings.CACHES.get("default", {}).get("BACKEND", "")
+    shared_cache = any(name in cache_backend for name in ("DatabaseCache", "RedisCache"))
+    buyable_products = Product.objects.filter(
+        active=True,
+        department__active=True,
+        category__active=True,
+        availability_status__code="available",
+    ).filter(
+        Q(inventory_mode=Product.InventoryMode.NONE) | Q(stock_quantity__gt=0)
+    ).count()
+
+    has_whatsapp = bool((store_cfg.whatsapp or "").strip())
+    has_contact_info = bool((store_cfg.email or "").strip() and (store_cfg.hours or "").strip())
+    legal_finalized = bool(
+        (store_cfg.terms or "").strip()
+        and (store_cfg.warranty_policy or "").strip()
+        and "BORRADOR" not in (store_cfg.terms or "").upper()
+        and "BORRADOR" not in (store_cfg.warranty_policy or "").upper()
+    )
+
+    checks = [
+        {
+            "key": "postgres",
+            "label": "Motor PostgreSQL conectado",
+            "ok": connection.vendor == "postgresql",
+            "detail": (
+                f"PostgreSQL activo ({connection.settings_dict.get('NAME')})"
+                if connection.vendor == "postgresql"
+                else "Actualmente usando respaldo local SQLite."
+            ),
+            "action_url": "",
+            "action_label": "",
+        },
+        {
+            "key": "cache",
+            "label": "Caché compartida multi-worker",
+            "ok": shared_cache,
+            "detail": (
+                "Caché compartida activa para múltiples workers."
+                if shared_cache
+                else "LocMemCache activo; configura DatabaseCache o REDIS_URL para producción."
+            ),
+            "action_url": "",
+            "action_label": "",
+        },
+        {
+            "key": "whatsapp",
+            "label": "WhatsApp comercial configurado",
+            "ok": has_whatsapp,
+            "detail": (
+                f"Número configurado (+{store_cfg.whatsapp})."
+                if has_whatsapp
+                else "Falta configurar el WhatsApp para recibir pedidos."
+            ),
+            "action_url": reverse("store_admin:settings"),
+            "action_label": "Configurar",
+        },
+        {
+            "key": "contact",
+            "label": "Correo y horario de atención",
+            "ok": has_contact_info,
+            "detail": (
+                f"{store_cfg.email} · {store_cfg.hours}"
+                if has_contact_info
+                else "Completa correo y horario comercial en Ajustes."
+            ),
+            "action_url": reverse("store_admin:settings"),
+            "action_label": "Completar",
+        },
+        {
+            "key": "legal",
+            "label": "Términos y garantía definitivos",
+            "ok": legal_finalized,
+            "detail": (
+                "Políticas publicadas sin marcas de borrador."
+                if legal_finalized
+                else "Las políticas todavía contienen texto de BORRADOR."
+            ),
+            "action_url": reverse("store_admin:settings"),
+            "action_label": "Revisar textos",
+        },
+        {
+            "key": "catalog",
+            "label": "Productos disponibles en tienda",
+            "ok": buyable_products > 0,
+            "detail": (
+                f"{buyable_products} producto(s) disponibles con existencias activas."
+                if buyable_products > 0
+                else "Todos los productos están agotados o sin stock disponible."
+            ),
+            "action_url": reverse("store_admin:products"),
+            "action_label": "Gestionar catálogo",
+        },
+    ]
+    passed = sum(1 for item in checks if item["ok"])
+    return {
+        "checks": checks,
+        "passed": passed,
+        "total": len(checks),
+        "percent": round(passed * 100 / len(checks)),
+        "ready": passed == len(checks),
+    }
 

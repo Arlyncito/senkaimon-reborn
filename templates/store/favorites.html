@@ -1,15 +1,38 @@
 {% extends "store/base.html" %}
 {% block title %}Mis favoritos · {{ config.name }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex,nofollow">{% endblock %}
 {% block content %}
-<main class="wrap collection-page">
-  <div class="section-heading collection-heading"><div><span class="eyebrow">GUARDADOS EN ESTE NAVEGADOR</span><h1>Mis favoritos <span class="collection-count" data-favorite-count>0</span></h1><p>Guardar un producto no reserva existencias ni crea un pedido.</p></div><a class="button button-quiet" href="{% url 'store:home' %}">← Volver a la tienda</a></div>
+<main id="main-content" tabindex="-1" class="wrap collection-page">
+  <div class="section-heading collection-heading">
+    <div><span class="eyebrow">GUARDADOS EN TU SESIÓN</span><h1>Mis favoritos <span class="collection-count" data-favorite-count>0</span></h1><p>Tus productos guardados sincronizados en este navegador y tu cuenta.</p></div>
+    <div class="collection-actions">
+      <button type="button" class="button button-green" data-favorites-add-all {% if not products %}hidden{% endif %}>Añadir disponibles a la bolsa</button>
+      <button type="button" class="button button-quiet" data-copy-favorites {% if not products %}hidden{% endif %}>Copiar enlace</button>
+      <a class="button button-quiet" href="{% url 'store:catalog' %}">Explorar catálogo →</a>
+    </div>
+  </div>
   {% if request_error %}<p class="catalog-notice" role="alert">{{ request_error }}</p>{% endif %}
   {% if missing_count %}<p class="catalog-notice" role="status">{{ missing_count }} producto{{ missing_count|pluralize:"s" }} guardado{{ missing_count|pluralize:"s" }} ya no está disponible en el catálogo.</p>{% endif %}
   <div class="product-grid favorites-grid" data-favorites-grid>
     {% for product in products %}{% include "store/product_card.html" %}{% empty %}
-    <div class="empty-state favorites-empty"><span class="empty-mark">♡</span><h2>Aún no tienes favoritos</h2><p>Guarda productos con el corazón para encontrarlos fácilmente después.</p><a class="button button-dark" href="{% url 'store:home' %}">Explorar el catálogo</a></div>
+    <div class="empty-state favorites-empty">
+      <span class="empty-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20.5 4.9 13.8a4.7 4.7 0 0 1 6.7-6.6L12 7.6l.4-.4a4.7 4.7 0 0 1 6.7 6.6z"/></svg>
+      </span>
+      <h2>Tu lista de favoritos está esperando</h2>
+      <p>Marca cualquier GPU, procesador, periférico o recarga con el ícono de corazón para armar tu lista corta y volver luego.</p>
+      <a class="button button-green" href="{% url 'store:catalog' %}">Explorar productos</a>
+    </div>
     {% endfor %}
   </div>
+  {% if suggested_products %}
+  <section class="collection-suggestions">
+    <div class="section-heading">
+      <div><span class="eyebrow">SUGERENCIAS DE LA TIENDA</span><h2>Destacados para considerar</h2></div>
+    </div>
+    <div class="product-grid">{% for product in suggested_products %}{% include "store/product_card.html" %}{% endfor %}</div>
+  </section>
+  {% endif %}
 </main>
 {{ product_payload|json_script:"component-data" }}
 {% endblock %}

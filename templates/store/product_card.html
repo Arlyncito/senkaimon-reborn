@@ -1,17 +1,44 @@
-<article class="product-card" data-product-id="{{ product.pk }}" data-name="{{ product.name }}" data-sku="{{ product.sku }}" data-price="{{ product.current_price }}" data-original-price="{{ product.price }}" data-stock="{{ product.is_available|yesno:'true,false' }}" data-department="{{ product.department.code }}" data-category="{{ product.category.name }}" data-category-id="{{ product.category_id }}" data-required="{{ product.required_fields|join:'|' }}">
+<article class="product-card" {% include "store/partials/_product_data_attrs.html" %}>
   <div class="product-photo">
     <a href="{% url 'store:product_detail' product.slug %}" aria-label="Ver {{ product.name }}">
-      {% if product.gallery_cover %}<img src="{{ product.gallery_cover }}" alt="{{ product.name }}" loading="lazy">{% else %}<div class="product-placeholder"><span>{{ product.category.name|truncatechars:18 }}</span><b>{{ product.brand|default:"SR" }}</b></div>{% endif %}
+      {% if product.gallery_cover %}
+        <img src="{{ product.gallery_cover }}" alt="{{ product.name }}" loading="lazy" width="400" height="345">
+      {% else %}
+        {% include "store/partials/_product_placeholder.html" %}
+      {% endif %}
     </a>
     {% if product.discount_percent %}<span class="discount-badge">−{{ product.discount_percent }}%</span>{% endif %}
-    <button class="favorite-button" data-favorite="{{ product.pk }}" aria-label="Guardar {{ product.name }}">♡</button>
+    <button class="favorite-button" type="button" data-favorite="{{ product.pk }}" aria-label="Guardar {{ product.name }}" aria-pressed="false">
+      <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+    </button>
   </div>
-  <div class="product-info"><div class="product-meta"><span>{{ product.brand|default:product.category.name }}{% if product.model_name %} · {{ product.model_name }}{% endif %}</span>{% if product.condition_status %}<span>{{ product.condition_status.name }}</span>{% endif %}</div>
+  <div class="product-info">
+    <div class="product-meta">
+      <span>{{ product.brand|default:product.category.name }}{% if product.model_name %} · {{ product.model_name }}{% endif %}</span>
+      {% if product.condition_status %}<span>{{ product.condition_status.name }}</span>{% endif %}
+    </div>
     <a class="product-name" href="{% url 'store:product_detail' product.slug %}">{{ product.name }}</a>
-    {% if product.card_specs %}<div class="spec-chips">{% for label,value in product.card_specs %}<span>{{ label }} {{ value }}</span>{% endfor %}</div>{% endif %}
-    <div class="price-row"><div>{% if product.discount_percent %}<del>${{ product.price|floatformat:2 }}</del>{% endif %}<b>${{ product.current_price|floatformat:2 }}</b></div><span class="availability availability-{{ product.availability_status.code }}">{{ product.availability_status.name }}</span></div>
-    <div class="product-actions"><button class="button button-dark" data-add-cart="{{ product.pk }}" {% if not product.is_available %}disabled{% endif %}>Añadir</button><a class="button button-quiet" href="{% url 'store:product_detail' product.slug %}">Detalles</a></div>
-    <div class="product-utilities">{% if product.department.code == "components" %}<button data-compare="{{ product.pk }}" aria-pressed="false">⇄ Comparar</button>{% endif %}</div>
-    {% if product.department.code == "gaming-digital" and not product.is_available and config.whatsapp %}<a class="quote-link" href="https://wa.me/{{ config.whatsapp }}?text=Hola%2C%20quiero%20cotizar%20{{ product.name|urlencode }}" target="_blank" rel="noopener">Solicitar cotización ↗</a>{% endif %}
+    {% if product.card_specs %}
+    <div class="spec-chips">{% for label,value in product.card_specs %}<span>{{ label }} {{ value }}</span>{% endfor %}</div>
+    {% endif %}
+    <div class="price-row">
+      <div>{% if product.discount_percent %}<del>${{ product.price|floatformat:2 }}</del>{% endif %}<b>${{ product.current_price|floatformat:2 }}</b></div>
+      <span class="availability availability-{{ product.availability_status.code }}">{{ product.availability_status.name }}</span>
+    </div>
+    <div class="product-actions">
+      <button class="button button-dark" type="button" data-add-cart="{{ product.pk }}" {% if not product.is_available %}disabled{% endif %}>Añadir</button>
+      <a class="button button-quiet" href="{% url 'store:product_detail' product.slug %}">Detalles</a>
+    </div>
+    <div class="product-utilities">
+      {% if product.department.code == "components" %}
+      <button type="button" data-compare="{{ product.pk }}" aria-pressed="false">
+        <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
+        <span data-compare-label>Comparar</span>
+      </button>
+      {% endif %}
+    </div>
+    {% if product.department.code == "gaming-digital" and not product.is_available and config.whatsapp %}
+    <a class="quote-link" href="https://wa.me/{{ config.whatsapp }}?text=Hola%2C%20quiero%20cotizar%20{{ product.name|urlencode }}" target="_blank" rel="noopener">Solicitar cotización ↗</a>
+    {% endif %}
   </div>
 </article>

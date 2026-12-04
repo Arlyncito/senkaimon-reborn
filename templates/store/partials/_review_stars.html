@@ -1,0 +1,7 @@
+<div class="review-stars" role="img" aria-label="{{ rating }} de 5 estrellas">
+  {% for i in "12345" %}
+    <svg class="star-icon {% if forloop.counter <= rating %}is-filled{% endif %}" viewBox="0 0 20 20" aria-hidden="true">
+      <path d="M10 1.5l2.6 5.26 5.8.84-4.2 4.09.99 5.78L10 14.74l-5.19 2.73.99-5.78-4.2-4.09 5.8-.84L10 1.5z"/>
+    </svg>
+  {% endfor %}
+</div>

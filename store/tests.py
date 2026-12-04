@@ -30,8 +30,10 @@ from .models import (
     AvailabilityStatus,
     Category,
     CategorySpecification,
+    CustomerProfile,
     Department,
     InventoryMovement,
+    LoyaltyTier,
     Order,
     OrderLineItem,
     Product,
@@ -44,6 +46,7 @@ from .models import (
     Review,
     ReviewModerationEvent,
     StoreSettings,
+    TierAuditEvent,
 )
 from .services import change_order_status, record_inventory_movement, record_order_return
 
@@ -106,7 +109,7 @@ class StorefrontTests(TestCase):
         self.assertContains(response, "OFERTA ACTIVA")
         self.assertContains(response, "Ofertas destacadas")
         self.assertContains(response, "Marcas destacadas")
-        self.assertContains(response, "Explora por departamento")
+        self.assertContains(response, 'id="nav-megamenu"')
 
     def test_homepage_lists_unique_categories_and_all_active_departments(self):
         Product.objects.create(
@@ -127,7 +130,31 @@ class StorefrontTests(TestCase):
             [category.pk for category in response.context["categories"]],
             [self.category.pk],
         )
-        self.assertEqual(response.content.count(b'data-department-card="'), Department.objects.filter(active=True).count())
+        self.assertEqual(response.content.count(b'class="megamenu-dept"'), Department.objects.filter(active=True).count())
+
+    def test_department_catalog_only_shows_its_own_populated_categories(self):
+        peripherals = Department.objects.get(code=Department.PERIPHERALS)
+        keyboard_category = Category.objects.get(name="Teclados", department=peripherals)
+        Product.objects.create(
+            name="Teclado de demostración",
+            department=peripherals,
+            category=keyboard_category,
+            price=Decimal("70.00"),
+            availability_status=AvailabilityStatus.objects.get(code="available"),
+        )
+
+        response = self.client.get(
+            reverse("store:home"),
+            {"departamento": Department.COMPONENTS},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["categories"])
+        self.assertTrue(all(
+            category.department_id == self.category.department_id
+            for category in response.context["categories"]
+        ))
+        self.assertNotContains(response, "Teclados")
 
     def test_parent_category_catalog_includes_child_products_and_breadcrumbs(self):
         department = self.category.department
@@ -1906,3 +1933,1365 @@ class AdminPhaseFiveTests(TestCase):
         self.assertFalse(staff_user.groups.filter(
             name__in=[role["name"] for role in ADMIN_ROLES.values()]
         ).exists())
+
+    def test_admin_search_handles_general_review_without_product(self):
+        owner = get_user_model().objects.create_superuser(
+            username="search-owner",
+            password="safe-test-password",
+            email="search-owner@example.com",
+        )
+        Review.objects.create(
+            name="Autor General",
+            product=None,
+            rating=5,
+            title="Excelente trato",
+            body="Atención muy clara y rápida.",
+        )
+        self.client.force_login(owner)
+        response = self.client.get(reverse("store_admin:search"), {"q": "Excelente"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Excelente trato")
+        self.assertContains(response, "Reseña general")
+
+    def test_home_sets_csrf_cookie_on_fresh_session(self):
+        response = self.client.get(reverse("store:home"))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("csrftoken", response.cookies)
+        self.assertContains(response, "store/dist/storefront.css")
+        self.assertContains(response, "store/dist/storefront.js")
+
+
+class StageTwoVisualAndRoutesTests(TestCase):
+    def setUp(self):
+        self.department = Department.objects.get(code=Department.COMPONENTS)
+        self.category = Category.objects.get(
+            name="Almacenamiento",
+            department=self.department,
+        )
+        self.available_status = AvailabilityStatus.objects.get(code="available")
+        self.new_condition = ProductCondition.objects.get(code="new")
+        self.product = Product.objects.create(
+            name="SSD NVMe Stage Two",
+            sku="SKU-STG2-01",
+            department=self.department,
+            category=self.category,
+            brand="SenkaTech",
+            price=Decimal("100.00"),
+            sale_price=Decimal("80.00"),
+            condition_status=self.new_condition,
+            availability_status=self.available_status,
+            active=True,
+        )
+
+    def test_semantic_public_routes_render_expected_sections(self):
+        self.assertEqual(self.client.get(reverse("store:catalog")).status_code, 200)
+        offers_res = self.client.get(reverse("store:offers"))
+        self.assertEqual(offers_res.status_code, 200)
+        self.assertContains(offers_res, "SSD NVMe Stage Two")
+
+        dept_res = self.client.get(
+            reverse("store:department", args=[Department.COMPONENTS]),
+        )
+        self.assertEqual(dept_res.status_code, 200)
+        self.assertContains(dept_res, "SSD NVMe Stage Two")
+
+        cat_res = self.client.get(
+            reverse("store:category", args=[self.category.slug]),
+        )
+        self.assertEqual(cat_res.status_code, 200)
+        self.assertContains(cat_res, self.category.name)
+
+        config_res = self.client.get(reverse("store:configurator"))
+        self.assertEqual(config_res.status_code, 200)
+        self.assertContains(config_res, 'data-auto-open="true"')
+
+    def test_search_suggestions_include_price_sku_and_availability(self):
+        response = self.client.get(reverse("store:search_suggestions"), {"q": "Stage Two"})
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(len(payload["results"]), 1)
+        item = payload["results"][0]
+        self.assertEqual(item["name"], "SSD NVMe Stage Two")
+        self.assertEqual(item["sku"], "SKU-STG2-01")
+        self.assertEqual(item["price"], "80.00")
+        self.assertTrue(item["available"])
+        self.assertEqual(item["url"], f"/producto/{self.product.slug}/")
+
+    def test_recharge_games_counts_only_published_active_packages(self):
+        digital_dept = Department.objects.get(code=Department.DIGITAL)
+        digital_category = Category.objects.filter(department=digital_dept).first()
+        active_prod = Product.objects.create(
+            name="1000 Coins",
+            sku="REC-ACT-1",
+            department=digital_dept,
+            category=digital_category,
+            price=Decimal("10.00"),
+            availability_status=self.available_status,
+            active=True,
+        )
+        inactive_prod = Product.objects.create(
+            name="2000 Coins Hidden",
+            sku="REC-DRF-2",
+            department=digital_dept,
+            category=digital_category,
+            price=Decimal("20.00"),
+            availability_status=self.available_status,
+            active=False,
+        )
+        game = RechargeGame.objects.create(
+            name="Stage Game",
+            slug="stage-game",
+            active=True,
+        )
+        RechargePackage.objects.create(game=game, product=active_prod, amount="1000 Coins", active=True)
+        RechargePackage.objects.create(game=game, product=inactive_prod, amount="2000 Coins", active=True)
+
+        response = self.client.get(reverse("store:recharges"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "1 paquete disponible")
+        self.assertNotContains(response, "2 paquetes")
+
+    def test_legal_page_hides_draft_notice_when_customized(self):
+        config = StoreSettings.current()
+        config.terms = "Condiciones personalizadas vigentes para la tienda."
+        config.save()
+        res_custom = self.client.get(reverse("store:terms"))
+        self.assertEqual(res_custom.status_code, 200)
+        self.assertNotContains(res_custom, "BORRADOR")
+
+    def test_storefront_pages_have_no_inline_event_handlers(self):
+        for route in ["store:home", "store:recharges", "store:favorites", "store:compare"]:
+            html = self.client.get(reverse(route)).content.decode("utf-8")
+            self.assertNotIn("onclick=", html)
+            self.assertNotIn("onsubmit=", html)
+
+
+class StageThreeCustomerTiersAndAdminTests(TestCase):
+    def setUp(self):
+        self.settings = StoreSettings.current()
+        self.settings.whatsapp = "584121234567"
+        self.settings.save()
+        self.department = Department.objects.get(code=Department.COMPONENTS)
+        self.category = Category.objects.get(
+            name="Procesadores",
+            department=self.department,
+        )
+        self.product = Product.objects.create(
+            name="CPU Tier Test",
+            sku="SKU-TIER-01",
+            department=self.department,
+            category=self.category,
+            price=Decimal("200.00"),
+            condition_status=ProductCondition.objects.get(code="new"),
+            availability_status=AvailabilityStatus.objects.get(code="available"),
+            active=True,
+        )
+
+    def test_customer_registration_creates_bronze_non_staff_profile(self):
+        response = self.client.post(reverse("store:register"), {
+            "username": "cliente_nuevo",
+            "first_name": "Ana Torres",
+            "email": "ANA@Example.com",
+            "phone": "+58 412 555 0101",
+            "password1": "Senkaimon!2026Pass",
+            "password2": "Senkaimon!2026Pass",
+        })
+        self.assertRedirects(response, reverse("store:account"))
+        user = get_user_model().objects.get(username="cliente_nuevo")
+        self.assertFalse(user.is_staff)
+        self.assertFalse(user.is_superuser)
+        self.assertEqual(user.email, "ana@example.com")
+        profile = CustomerProfile.objects.select_related("tier").get(user=user)
+        self.assertEqual(profile.tier.code, "bronze")
+        self.assertEqual(profile.phone, "+58 412 555 0101")
+
+    def test_customer_tier_auto_upgrades_and_applies_server_discount(self):
+        user = get_user_model().objects.create_user(
+            username="buyer_silver",
+            email="buyer@example.com",
+            password="safe-test-password",
+        )
+        for index in range(2):
+            order = Order.objects.create(
+                reference=f"SR-TIER-00{index}",
+                user=user,
+                customer="Buyer Silver",
+                contact_phone="+58 412 000 0000",
+                subtotal=Decimal("100.00"),
+                discount_total=Decimal("0.00"),
+                total=Decimal("100.00"),
+                status=Order.Status.PENDING_CONTACT,
+            )
+            change_order_status(
+                order_id=order.pk,
+                new_status=Order.Status.CONFIRMED,
+                actor=None,
+            )
+
+        profile = CustomerProfile.objects.select_related("tier").get(user=user)
+        self.assertEqual(profile.completed_orders_count, 2)
+        self.assertEqual(profile.tier.code, "silver")
+        self.assertTrue(TierAuditEvent.objects.filter(profile=profile, new_tier_name="Plata").exists())
+
+        self.client.force_login(user)
+        res = self.client.post(
+            reverse("store:create_order"),
+            data=json.dumps({
+                "customer": "Buyer Silver",
+                "contact_phone": "+58 412 000 0000",
+                "items": [{"id": self.product.pk, "quantity": 1, "data": {}}],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 201)
+        payload = res.json()
+        self.assertEqual(payload["tier_name"], "Plata")
+        self.assertEqual(payload["tier_discount"], "6.00")
+        self.assertEqual(payload["total"], "194.00")
+
+    def test_customer_favorites_sync_and_admin_isolation(self):
+        user = get_user_model().objects.create_user(
+            username="fav_client",
+            email="fav@example.com",
+            password="safe-test-password",
+        )
+        self.client.force_login(user)
+        self.assertNotEqual(self.client.get(reverse("store_admin:tiers")).status_code, 200)
+
+        bad_res = self.client.post(
+            reverse("store:account_favorites_sync"),
+            data=json.dumps({"favorites": ["bad-id"]}),
+            content_type="application/json",
+        )
+        self.assertEqual(bad_res.status_code, 400)
+
+        ok_res = self.client.post(
+            reverse("store:account_favorites_sync"),
+            data=json.dumps({"favorites": [self.product.pk, 999999]}),
+            content_type="application/json",
+        )
+        self.assertEqual(ok_res.status_code, 200)
+        self.assertEqual(ok_res.json()["favorites"], [self.product.pk])
+
+    def test_superuser_manual_tier_override_creates_audit_and_blocks_auto_downgrade(self):
+        owner = get_user_model().objects.create_superuser(
+            username="tier_owner",
+            email="tier-owner@example.com",
+            password="safe-test-password",
+        )
+        customer = get_user_model().objects.create_user(
+            username="vip_guest",
+            email="vip@example.com",
+            password="safe-test-password",
+        )
+        from .services import get_or_create_customer_profile
+        profile = get_or_create_customer_profile(customer)
+        elite = LoyaltyTier.objects.get(code="elite")
+
+        self.client.force_login(owner)
+        res = self.client.post(reverse("store_admin:tiers"), {
+            "action": "assign_tier",
+            "profile": profile.pk,
+            "tier": elite.pk,
+            "manual_override": "on",
+            "reason": "Acuerdo directo VIP",
+        })
+        self.assertRedirects(res, reverse("store_admin:tiers"))
+        profile.refresh_from_db()
+        self.assertTrue(profile.manual_tier)
+        self.assertEqual(profile.tier.code, "elite")
+        self.assertTrue(
+            TierAuditEvent.objects.filter(profile=profile, manual_override=True, new_tier_name="Élite VIP").exists()
+        )
+
+        # Even if a confirmed order is placed later, manual override holds tier
+        order = Order.objects.create(
+            reference="SR-VIP-1",
+            user=customer,
+            customer="VIP Guest",
+            contact_phone="+58 412 000 0000",
+            total=Decimal("50.00"),
+        )
+        change_order_status(order_id=order.pk, new_status=Order.Status.CONFIRMED, actor=owner)
+        profile.refresh_from_db()
+        self.assertEqual(profile.tier.code, "elite")
+
+    def test_admin_pages_have_no_inline_styles_or_js_confirm_handlers(self):
+        owner = get_user_model().objects.create_superuser(
+            username="admin_clean_check",
+            email="clean@example.com",
+            password="safe-test-password",
+        )
+        self.client.force_login(owner)
+        for route in [
+            "store_admin:dashboard",
+            "store_admin:products",
+            "store_admin:categories",
+            "store_admin:reviews",
+            "store_admin:tiers",
+            "store_admin:roles",
+        ]:
+            html = self.client.get(reverse(route)).content.decode("utf-8")
+            self.assertNotIn("onclick=", html)
+            self.assertNotIn("onsubmit=", html)
+            self.assertNotIn("style=", html)
+
+
+class StageFourPostgresAndPerformanceTests(TestCase):
+    def test_build_database_config_supports_sqlite_fallback_url_and_discrete_postgres(self):
+        from pathlib import Path
+        from senkaimon.settings import build_database_config
+
+        base = Path("/tmp/senkaimon")
+        fallback = build_database_config(base, {})
+        self.assertEqual(fallback["ENGINE"], "django.db.backends.sqlite3")
+        self.assertEqual(fallback["NAME"], base / "db.sqlite3")
+
+        url_cfg = build_database_config(
+            base,
+            {
+                "DATABASE_URL": "postgresql://senkaimon:p%40ssword@pg.internal:5433/tienda?sslmode=require",
+                "DB_CONN_MAX_AGE": "120",
+                "DB_CONNECT_TIMEOUT": "8",
+            },
+        )
+        self.assertEqual(url_cfg["ENGINE"], "django.db.backends.postgresql")
+        self.assertEqual(url_cfg["NAME"], "tienda")
+        self.assertEqual(url_cfg["USER"], "senkaimon")
+        self.assertEqual(url_cfg["PASSWORD"], "p@ssword")
+        self.assertEqual(url_cfg["HOST"], "pg.internal")
+        self.assertEqual(url_cfg["PORT"], "5433")
+        self.assertEqual(url_cfg["CONN_MAX_AGE"], 120)
+        self.assertTrue(url_cfg["CONN_HEALTH_CHECKS"])
+        self.assertEqual(url_cfg["OPTIONS"]["sslmode"], "require")
+        self.assertEqual(url_cfg["OPTIONS"]["connect_timeout"], 8)
+
+        discrete_cfg = build_database_config(
+            base,
+            {
+                "DB_ENGINE": "postgresql",
+                "DB_NAME": "senkaimon_prod",
+                "DB_USER": "senkaimon_app",
+                "DB_PASSWORD": "secret",
+                "DB_HOST": "127.0.0.1",
+                "DB_PORT": "5432",
+            },
+        )
+        self.assertEqual(discrete_cfg["ENGINE"], "django.db.backends.postgresql")
+        self.assertEqual(discrete_cfg["NAME"], "senkaimon_prod")
+        self.assertEqual(discrete_cfg["USER"], "senkaimon_app")
+
+        with self.assertRaises(RuntimeError):
+            build_database_config(base, {"DB_ENGINE": "postgresql"})
+
+    def test_postgres_gin_index_migration_emits_expected_ddl_on_postgresql(self):
+        import importlib
+        gin_migration = importlib.import_module("store.migrations.0017_postgres_gin_indexes")
+
+        class FakeConnection:
+            vendor = "postgresql"
+            in_atomic_block = False
+
+        class FakeSchemaEditor:
+            connection = FakeConnection()
+            def __init__(self):
+                self.sql_calls = []
+            def quote_name(self, name):
+                return f'"{name}"'
+            def execute(self, sql):
+                self.sql_calls.append(sql)
+
+        editor = FakeSchemaEditor()
+        gin_migration.create_postgres_gin_indexes(None, editor)
+        self.assertEqual(len(editor.sql_calls), 3)
+        self.assertTrue(any("prod_specs_gin_idx" in s and "USING gin" in s for s in editor.sql_calls))
+        self.assertTrue(any("order_items_gin_idx" in s and "jsonb_path_ops" in s for s in editor.sql_calls))
+
+        drop_editor = FakeSchemaEditor()
+        gin_migration.drop_postgres_gin_indexes(None, drop_editor)
+        self.assertEqual(len(drop_editor.sql_calls), 3)
+        self.assertTrue(all("DROP INDEX CONCURRENTLY IF EXISTS" in s for s in drop_editor.sql_calls))
+
+    def test_migrate_sqlite_to_postgres_command_guards(self):
+        from unittest.mock import patch
+        from django.core.management import CommandError, call_command
+
+        class FakeNonPgConn:
+            vendor = "sqlite"
+
+        class FakeConnections(dict):
+            databases = {"default": {"ENGINE": "django.db.backends.sqlite3"}}
+
+        fake_connections = FakeConnections({"default": FakeNonPgConn()})
+        with patch("store.management.commands.migrate_sqlite_to_postgres.connections", fake_connections):
+            with self.assertRaisesMessage(CommandError, "no PostgreSQL"):
+                call_command("migrate_sqlite_to_postgres")
+
+
+from django.test import SimpleTestCase
+
+
+class MigrateCommandEndToEndTests(SimpleTestCase):
+    def test_migrate_sqlite_to_postgres_command_copies_all_data_and_guards_target(self):
+        import os
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        manage_py = Path(__file__).resolve().parent.parent / "manage.py"
+        with TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            src_file = tmp / "src.sqlite3"
+            dst_file = tmp / "dst.sqlite3"
+            src_url = f"sqlite:///{src_file.as_posix()}"
+            dst_url = f"sqlite:///{dst_file.as_posix()}"
+
+            base_env = os.environ.copy()
+            base_env["DJANGO_DEBUG"] = "1"
+
+            def run_manage(args, db_url):
+                env = {**base_env, "DATABASE_URL": db_url}
+                return subprocess.run(
+                    [sys.executable, str(manage_py), *args],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                )
+
+            src_mig = run_manage(["migrate", "--verbosity", "0"], src_url)
+            self.assertEqual(src_mig.returncode, 0, src_mig.stderr)
+            dst_mig = run_manage(["migrate", "--verbosity", "0"], dst_url)
+            self.assertEqual(dst_mig.returncode, 0, dst_mig.stderr)
+
+            seed_script = (
+                "from decimal import Decimal;"
+                "from django.contrib.auth import get_user_model;"
+                "from store.models import AvailabilityStatus, Category, CustomerProfile, Department, LoyaltyTier, Order, OrderLineItem, Product;"
+                "User = get_user_model();"
+                "buyer = User.objects.create_user(username='mig_buyer', email='mig@example.com', password='StrongPass123!');"
+                "dept = Department.objects.get(code=Department.COMPONENTS);"
+                "cat = Category.objects.filter(department=dept, parent__isnull=False).first();"
+                "avail = AvailabilityStatus.objects.get(code='available');"
+                "product = Product.objects.create(name='GPU Migrada', sku='SKU-MIG-01', department=dept, category=cat, price=Decimal('450.00'), availability_status=avail, inventory_mode=Product.InventoryMode.PHYSICAL, stock_quantity=5, specs={'vram_gb': '16'});"
+                "order = Order.objects.create(reference='SR-MIG-01', user=buyer, customer='Buyer Migrado', contact_phone='+584120001122', total=Decimal('450.00'));"
+                "OrderLineItem.objects.create(order=order, product=product, product_name=product.name, sku=product.sku, quantity=1, unit_price=Decimal('450.00'), subtotal=Decimal('450.00'));"
+                "tier = LoyaltyTier.objects.get(code='silver');"
+                "CustomerProfile.objects.create(user=buyer, tier=tier, favorite_product_ids=[product.pk]);"
+                "print(f'{order.pk}|{order.created_at.isoformat()}|{product.pk}')"
+            )
+            seed_res = run_manage(["shell", "-c", seed_script], src_url)
+            self.assertEqual(seed_res.returncode, 0, seed_res.stderr)
+            order_pk_str, order_created_iso, prod_pk_str = seed_res.stdout.strip().splitlines()[-1].split("|")
+
+            # Must refuse overwrite when target already has seeded rows and --reset-target is omitted
+            guard_res = run_manage(
+                ["migrate_sqlite_to_postgres", "--sqlite-path", str(src_file), "--allow-non-postgres"],
+                dst_url,
+            )
+            self.assertNotEqual(guard_res.returncode, 0)
+            self.assertIn("--reset-target", guard_res.stderr)
+
+            # Full migration with --reset-target succeeds with 100% parity
+            ok_res = run_manage(
+                ["migrate_sqlite_to_postgres", "--sqlite-path", str(src_file), "--reset-target", "--allow-non-postgres"],
+                dst_url,
+            )
+            self.assertEqual(ok_res.returncode, 0, ok_res.stderr)
+            self.assertIn("paridad 100%", ok_res.stdout)
+
+            verify_script = (
+                "from store.models import CustomerProfile, Order, Product;"
+                "o = Order.objects.get(reference='SR-MIG-01');"
+                "p = Product.objects.get(sku='SKU-MIG-01');"
+                "cp = CustomerProfile.objects.select_related('tier').get(user__username='mig_buyer');"
+                "print(f\"{o.pk}|{o.created_at.isoformat()}|{p.specs.get('vram_gb')}|{cp.tier.code}|{cp.favorite_product_ids}\")"
+            )
+            verify_res = run_manage(["shell", "-c", verify_script], dst_url)
+            self.assertEqual(verify_res.returncode, 0, verify_res.stderr)
+            self.assertEqual(
+                verify_res.stdout.strip().splitlines()[-1],
+                f"{order_pk_str}|{order_created_iso}|16|silver|[{prod_pk_str}]",
+            )
+
+
+class StageFiveSecurityAndSeoTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.settings = StoreSettings.current()
+        self.settings.whatsapp = "584121234567"
+        self.settings.email = "soporte@senkaimon.example"
+        self.settings.save()
+        self.department = Department.objects.get(code=Department.COMPONENTS)
+        self.category = Category.objects.get(
+            name="Procesadores",
+            department=self.department,
+        )
+        self.product = Product.objects.create(
+            name="Ryzen <script>Test</script>",
+            sku="SKU-SEC-01",
+            department=self.department,
+            category=self.category,
+            brand="AMD",
+            description="Procesador optimizado para estaciones de trabajo.",
+            price=Decimal("320.00"),
+            condition_status=ProductCondition.objects.get(code="new"),
+            availability_status=AvailabilityStatus.objects.get(code="available"),
+            active=True,
+        )
+
+    def tearDown(self):
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def test_perimeter_blocks_sensitive_paths_and_sets_owasp_headers(self):
+        for blocked_path in (
+            "/.git/HEAD",
+            "/.git/config",
+            "/.env",
+            "/.npmrc",
+            "/docker-compose.yml",
+            "/package.json",
+            "/package-lock.json",
+            "/db.sqlite3",
+        ):
+            res = self.client.get(blocked_path)
+            self.assertEqual(res.status_code, 404, blocked_path)
+            self.assertEqual(res.headers.get("X-Content-Type-Options"), "nosniff")
+            self.assertEqual(res.headers.get("Cache-Control"), "no-store")
+
+        home_res = self.client.get(reverse("store:home"))
+        self.assertEqual(home_res.status_code, 200)
+        csp = home_res.headers.get("Content-Security-Policy", "")
+        self.assertIn("default-src 'self'", csp)
+        self.assertIn("object-src 'none'", csp)
+        self.assertIn("frame-ancestors 'none'", csp)
+        self.assertNotIn("'unsafe-inline'", csp)
+        self.assertNotIn("'unsafe-eval'", csp)
+        self.assertEqual(home_res.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin")
+        self.assertEqual(home_res.headers.get("Cross-Origin-Opener-Policy"), "same-origin")
+        self.assertIn("camera=()", home_res.headers.get("Permissions-Policy", ""))
+
+        auth_res = self.client.get(reverse("store:login"))
+        self.assertEqual(auth_res.headers.get("Cache-Control"), "no-store, private")
+        self.assertEqual(auth_res.headers.get("X-Robots-Tag"), "noindex, nofollow")
+
+        sec_txt = self.client.get(reverse("store:security_txt"))
+        self.assertEqual(sec_txt.status_code, 200)
+        sec_body = sec_txt.content.decode("utf-8")
+        self.assertIn("Contact: mailto:soporte@senkaimon.example", sec_body)
+        self.assertIn("Expires:", sec_body)
+
+    def test_uploaded_images_reject_fake_bytes_and_strip_exif_metadata(self):
+        from .utils_media import sanitize_uploaded_image
+
+        fake_png = SimpleUploadedFile("fake.png", b"not-a-real-image", content_type="image/png")
+        with self.assertRaisesMessage(ValidationError, "no es un archivo de imagen válido"):
+            sanitize_uploaded_image(fake_png, max_bytes=4 * 1024 * 1024)
+
+        buf = BytesIO()
+        img = Image.new("RGB", (32, 32), (18, 220, 90))
+        exif = Image.Exif()
+        exif[0x010F] = "ConfidentialCameraMake"
+        exif[0x0110] = "GPS-Model-X"
+        img.save(buf, format="JPEG", exif=exif)
+        dirty_upload = SimpleUploadedFile(
+            "../../evil_name.jpg",
+            buf.getvalue(),
+            content_type="image/jpeg",
+        )
+
+        cleaned = sanitize_uploaded_image(dirty_upload, max_bytes=4 * 1024 * 1024)
+        self.assertFalse(".." in cleaned.name)
+        self.assertTrue(cleaned.name.endswith(".jpg"))
+        with Image.open(BytesIO(cleaned.read())) as verified:
+            self.assertEqual(len(verified.getexif()), 0)
+
+    def test_auth_and_order_endpoints_enforce_rate_limits(self):
+        for attempt in range(12):
+            res = self.client.post(
+                reverse("store:login"),
+                {"username": "nobody_rate", "password": "wrong-password"},
+            )
+            self.assertEqual(res.status_code, 200)
+        blocked_login = self.client.post(
+            reverse("store:login"),
+            {"username": "nobody_rate", "password": "wrong-password"},
+        )
+        self.assertEqual(blocked_login.status_code, 429)
+
+        from django.core.cache import cache
+        cache.clear()
+        for idx in range(30):
+            bad_order = self.client.post(
+                reverse("store:create_order"),
+                data="{}",
+                content_type="application/json",
+            )
+            self.assertEqual(bad_order.status_code, 400)
+        throttled_order = self.client.post(
+            reverse("store:create_order"),
+            data="{}",
+            content_type="application/json",
+        )
+        self.assertEqual(throttled_order.status_code, 429)
+
+    def test_robots_sitemap_canonicals_and_safe_json_ld(self):
+        import xml.etree.ElementTree as ET
+
+        digital_dept = Department.objects.get(code=Department.DIGITAL)
+        digital_cat = Category.objects.filter(department=digital_dept).first()
+        pkg_prod = Product.objects.create(
+            name="Paquete Sitemap Excluido",
+            sku="SKU-PKG-EXCL",
+            department=digital_dept,
+            category=digital_cat,
+            price=Decimal("10.00"),
+            availability_status=AvailabilityStatus.objects.get(code="available"),
+            active=True,
+        )
+        game = RechargeGame.objects.create(name="Juego Sitemap", slug="juego-sitemap", active=True)
+        RechargePackage.objects.create(game=game, product=pkg_prod, amount="100", active=True)
+
+        robots_res = self.client.get(reverse("store:robots_txt"))
+        self.assertEqual(robots_res.status_code, 200)
+        robots_text = robots_res.content.decode("utf-8")
+        self.assertIn("Disallow: /admin/", robots_text)
+        self.assertIn("User-agent: GPTBot", robots_text)
+        self.assertIn("Sitemap:", robots_text)
+
+        sitemap_res = self.client.get(reverse("store:sitemap_xml"))
+        self.assertEqual(sitemap_res.status_code, 200)
+        root = ET.fromstring(sitemap_res.content)
+        locs = {el.text for el in root.findall(".//{http://www.sitemaps.org/schemas/sitemap/0.9}loc")}
+        self.assertTrue(any(loc.endswith(f"/producto/{self.product.slug}/") for loc in locs))
+        self.assertTrue(any(loc.endswith(f"/recargas/{game.slug}/") for loc in locs))
+        self.assertFalse(any(loc.endswith(f"/producto/{pkg_prod.slug}/") for loc in locs))
+
+        prod_res = self.client.get(reverse("store:product_detail", args=[self.product.slug]))
+        self.assertEqual(prod_res.status_code, 200)
+        prod_html = prod_res.content.decode("utf-8")
+        self.assertIn('<link rel="canonical"', prod_html)
+        self.assertIn('<meta property="og:type" content="product">', prod_html)
+        self.assertIn('<script type="application/ld+json">', prod_html)
+        # Escaped XSS inside JSON-LD script block
+        self.assertNotIn("<script>Test</script>", prod_html)
+        self.assertIn("\\u003Cscript\\u003ETest\\u003C/script\\u003E", prod_html)
+
+        search_res = self.client.get(reverse("store:catalog"), {"q": "ryzen"})
+        self.assertContains(search_res, '<meta name="robots" content="noindex,follow">')
+
+        fav_res = self.client.get(reverse("store:favorites"))
+        self.assertContains(fav_res, '<meta name="robots" content="noindex,nofollow">')
+
+
+class StageSixProductionReadinessTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.department = Department.objects.get(code=Department.COMPONENTS)
+        self.category = Category.objects.get(name="Procesadores", department=self.department)
+        self.available_status = AvailabilityStatus.objects.get(code="available")
+        self.new_condition = ProductCondition.objects.get(code="new")
+
+    def tearDown(self):
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def test_cache_and_whitenoise_production_configuration(self):
+        from django.conf import settings
+        from senkaimon.settings import build_cache_config
+
+        redis_cfg = build_cache_config(
+            {"ENGINE": "django.db.backends.postgresql"},
+            {"REDIS_URL": "redis://127.0.0.1:6379/2"},
+        )
+        self.assertIn("RedisCache", redis_cfg["default"]["BACKEND"])
+
+        pg_db_cache = build_cache_config(
+            {"ENGINE": "django.db.backends.postgresql"},
+            {"CACHE_BACKEND": "auto"},
+        )
+        self.assertIn("DatabaseCache", pg_db_cache["default"]["BACKEND"])
+        self.assertEqual(pg_db_cache["default"]["LOCATION"], "senkaimon_cache")
+
+        sqlite_cache = build_cache_config(
+            {"ENGINE": "django.db.backends.sqlite3"},
+            {"CACHE_BACKEND": "auto"},
+        )
+        self.assertIn("LocMemCache", sqlite_cache["default"]["BACKEND"])
+
+        with self.assertRaises(RuntimeError):
+            build_cache_config({"ENGINE": "django.db.backends.sqlite3"}, {"CACHE_BACKEND": "invalid"})
+
+        self.assertIn("whitenoise.middleware.WhiteNoiseMiddleware", settings.MIDDLEWARE)
+        self.assertIn("CompressedStaticFilesStorage", settings.STORAGES["staticfiles"]["BACKEND"])
+
+    def test_launch_readiness_checklist_and_demo_catalog_command(self):
+        from django.core.management import call_command
+
+        owner = get_user_model().objects.create_superuser(
+            username="launch_owner",
+            email="launch@example.com",
+            password="StrongLaunchPassword!2026",
+        )
+        self.client.force_login(owner)
+        settings_res = self.client.get(reverse("store_admin:settings"))
+        self.assertEqual(settings_res.status_code, 200)
+        self.assertContains(settings_res, 'id="id_whatsapp"')
+        self.assertContains(settings_res, 'id="id_terms"')
+        initial_res = self.client.get(reverse("store_admin:dashboard"))
+        self.assertEqual(initial_res.status_code, 200)
+        self.assertContains(initial_res, "Lista de verificación de lanzamiento")
+        readiness = initial_res.context["launch_readiness"]
+        self.assertFalse(readiness["ready"])
+
+        # Complete business settings + add an available demo product
+        cfg = StoreSettings.current()
+        cfg.whatsapp = "584121234567"
+        cfg.email = "ventas@senkaimon.example"
+        cfg.hours = "Lun-Sab 9:00-18:00"
+        cfg.terms = "Condiciones vigentes de compra y despacho."
+        cfg.warranty_policy = "Garantía comercial de 12 meses."
+        cfg.save()
+
+        demo_prod = Product.objects.create(
+            name="MUESTRA · CPU Test",
+            sku="DEMO-CMD-01",
+            department=self.department,
+            category=self.category,
+            price=Decimal("180.00"),
+            condition_status=self.new_condition,
+            availability_status=AvailabilityStatus.objects.get(code="out"),
+            active=True,
+        )
+        out = StringIO()
+        call_command("prepare_demo_catalog", mode="test-stock", stdout=out)
+        demo_prod.refresh_from_db()
+        self.assertEqual(demo_prod.availability_status.code, "available")
+        self.assertGreaterEqual(demo_prod.stock_quantity, 10)
+
+        ready_res = self.client.get(reverse("store_admin:dashboard"))
+        ready_state = ready_res.context["launch_readiness"]
+        self.assertEqual(ready_state["passed"], ready_state["total"])
+        self.assertTrue(ready_state["ready"])
+
+        call_command("prepare_demo_catalog", mode="archive", stdout=StringIO())
+        demo_prod.refresh_from_db()
+        self.assertFalse(demo_prod.active)
+
+    def test_full_authenticated_customer_to_admin_e2e_lifecycle(self):
+        cfg = StoreSettings.current()
+        cfg.whatsapp = "584121234567"
+        cfg.save()
+        product = Product.objects.create(
+            name="CPU E2E Studio",
+            sku="SKU-E2E-01",
+            department=self.department,
+            category=self.category,
+            price=Decimal("100.00"),
+            condition_status=self.new_condition,
+            availability_status=self.available_status,
+            inventory_mode=Product.InventoryMode.PHYSICAL,
+            stock_quantity=5,
+            active=True,
+        )
+
+        # 1. Customer registers -> lands in /cuenta/ with Bronce tier
+        reg_res = self.client.post(reverse("store:register"), {
+            "username": "cliente_e2e",
+            "first_name": "Carlos Méndez",
+            "email": "carlos@e2e.example",
+            "phone": "+58 412 111 2233",
+            "password1": "SenkaimonE2E!2026",
+            "password2": "SenkaimonE2E!2026",
+        })
+        self.assertRedirects(reg_res, reverse("store:account"))
+
+        # 2. Sync favorites + create 2 orders as customer
+        sync_res = self.client.post(
+            reverse("store:account_favorites_sync"),
+            data=json.dumps({"favorites": [product.pk]}),
+            content_type="application/json",
+        )
+        self.assertEqual(sync_res.status_code, 200)
+
+        for idx in range(2):
+            ord_res = self.client.post(
+                reverse("store:create_order"),
+                data=json.dumps({
+                    "customer": "Carlos Méndez",
+                    "contact_phone": "+58 412 111 2233",
+                    "items": [{"id": product.pk, "quantity": 1, "data": {}}],
+                }),
+                content_type="application/json",
+            )
+            self.assertEqual(ord_res.status_code, 201)
+
+        # 3. Superuser confirms & completes both orders -> stock drops 5->3 & customer becomes Plata
+        owner = get_user_model().objects.create_superuser(
+            username="owner_e2e",
+            email="owner@e2e.example",
+            password="OwnerPassword!2026",
+        )
+        self.client.force_login(owner)
+        orders = list(Order.objects.filter(user__username="cliente_e2e").order_by("pk"))
+        self.assertEqual(len(orders), 2)
+        for order in orders:
+            change_order_status(order_id=order.pk, new_status=Order.Status.CONFIRMED, actor=owner)
+            change_order_status(order_id=order.pk, new_status=Order.Status.COMPLETED, actor=owner)
+
+        product.refresh_from_db()
+        self.assertEqual(product.stock_quantity, 3)
+
+        # 4. Customer submits EXIF photo review -> admin approves & verifies purchase
+        buf = BytesIO()
+        img = Image.new("RGB", (24, 24), (10, 200, 80))
+        exif = Image.Exif()
+        exif[0x010F] = "PrivatePhone"
+        img.save(buf, format="JPEG", exif=exif)
+        photo = SimpleUploadedFile("review_exif.jpg", buf.getvalue(), content_type="image/jpeg")
+
+        self.client.force_login(get_user_model().objects.get(username="cliente_e2e"))
+        with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            rev_res = self.client.post(reverse("store:create_review"), {
+                "product": product.pk,
+                "name": "Carlos Méndez",
+                "rating": 5,
+                "title": "Rendimiento excelente",
+                "body": "Pedido atendido rápido y sin detalles.",
+                "photo": photo,
+            })
+            self.assertEqual(rev_res.status_code, 201)
+            review = Review.objects.get(title="Rendimiento excelente")
+            with Image.open(review.photo.path) as stored_img:
+                self.assertEqual(len(stored_img.getexif()), 0)
+
+        # 5. Customer places 3rd order -> automatic 3% Plata tier discount applied server-side
+        third_res = self.client.post(
+            reverse("store:create_order"),
+            data=json.dumps({
+                "customer": "Carlos Méndez",
+                "contact_phone": "+58 412 111 2233",
+                "items": [{"id": product.pk, "quantity": 1, "data": {}}],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(third_res.status_code, 201)
+        payload = third_res.json()
+        self.assertEqual(payload["tier_name"], "Plata")
+        self.assertEqual(payload["tier_discount"], "3.00")
+        self.assertEqual(payload["total"], "97.00")
+
+
+from django.test import TransactionTestCase
+
+
+class PostgresConcurrencyTransactionTests(TransactionTestCase):
+    def test_concurrent_order_confirmations_serialize_stock_without_oversell(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from django.db import connection, connections
+
+        if connection.vendor != "postgresql":
+            self.skipTest("Concurrent row lock contention test runs against PostgreSQL.")
+
+        dept = Department.objects.get(code=Department.COMPONENTS)
+        cat = Category.objects.get(name="Procesadores", department=dept)
+        avail = AvailabilityStatus.objects.get(code="available")
+        scarce = Product.objects.create(
+            name="CPU Stock Único Concurrente",
+            sku="SKU-RACE-01",
+            department=dept,
+            category=cat,
+            price=Decimal("250.00"),
+            availability_status=avail,
+            inventory_mode=Product.InventoryMode.PHYSICAL,
+            stock_quantity=1,
+            active=True,
+        )
+        actor = get_user_model().objects.create_superuser(
+            username="race_admin",
+            email="race@example.com",
+            password="RacePassword!2026",
+        )
+        orders = []
+        for idx in range(4):
+            order = Order.objects.create(
+                reference=f"SR-RACE-{idx}",
+                customer=f"Cliente {idx}",
+                contact_phone="+584120001111",
+                total=Decimal("250.00"),
+                status=Order.Status.PENDING_CONTACT,
+            )
+            OrderLineItem.objects.create(
+                order=order,
+                product=scarce,
+                product_name=scarce.name,
+                sku=scarce.sku,
+                quantity=1,
+                unit_price=Decimal("250.00"),
+                subtotal=Decimal("250.00"),
+            )
+            orders.append(order)
+
+        def try_confirm(order_id):
+            connections.close_all()
+            try:
+                change_order_status(
+                    order_id=order_id,
+                    new_status=Order.Status.CONFIRMED,
+                    actor=actor,
+                )
+                return "confirmed"
+            except ValidationError:
+                return "rejected"
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            outcomes = list(executor.map(try_confirm, [o.pk for o in orders]))
+
+        self.assertEqual(outcomes.count("confirmed"), 1)
+        self.assertEqual(outcomes.count("rejected"), 3)
+        scarce.refresh_from_db()
+        self.assertEqual(scarce.stock_quantity, 0)
+        self.assertEqual(
+            InventoryMovement.objects.filter(
+                product=scarce,
+                movement_type=InventoryMovement.MovementType.EXIT,
+            ).count(),
+            1,
+        )
+
+
+class StageSevenStudioRedesignAndShippingTests(TestCase):
+    def setUp(self):
+        self.user_model = get_user_model()
+        self.superuser = self.user_model.objects.create_superuser(
+            "studio_admin",
+            "studio@senkaimon.test",
+            "StudioPass123!",
+        )
+        self.components_dept, _ = Department.objects.get_or_create(
+            code=Department.COMPONENTS,
+            defaults={"name": "Componentes", "position": 1, "active": True},
+        )
+        self.digital_dept, _ = Department.objects.get_or_create(
+            code=Department.DIGITAL,
+            defaults={"name": "Gaming y mercado digital", "position": 3, "active": True},
+        )
+        self.avail, _ = AvailabilityStatus.objects.get_or_create(
+            code="available", defaults={"name": "Disponible", "position": 0}
+        )
+        self.cpu_cat, _ = Category.objects.get_or_create(
+            slug="procesadores-s7",
+            defaults={"name": "Procesadores", "department": self.components_dept, "active": True},
+        )
+        self.keys_cat, _ = Category.objects.get_or_create(
+            slug="claves-digitales-s7",
+            defaults={"name": "Claves digitales", "department": self.digital_dept, "active": True},
+        )
+        self.cpu = Product.objects.create(
+            name="Ryzen 7 Studio Test",
+            sku="CPU-S7-01",
+            price=Decimal("320.00"),
+            department=self.components_dept,
+            category=self.cpu_cat,
+            availability_status=self.avail,
+            inventory_mode=Product.InventoryMode.PHYSICAL,
+            stock_quantity=5,
+            active=True,
+        )
+        StoreSettings.objects.update_or_create(
+            pk=1,
+            defaults={"name": "SENKAIMON REBORN", "whatsapp": "584121234567"},
+        )
+
+    def test_hero_visual_mode_toggle_and_image_upload_in_admin_settings(self):
+        self.client.force_login(self.superuser)
+        with TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                home_default = self.client.get(reverse("store:home"))
+                self.assertContains(home_default, 'data-hero-mode="3d"')
+                self.assertContains(home_default, 'data-hero-preset="gpu"')
+
+                response = self.client.post(
+                    reverse("store_admin:settings"),
+                    {
+                        "name": "SENKAIMON REBORN",
+                        "whatsapp": "584121234567",
+                        "email": "hola@senkaimon.test",
+                        "instagram": "",
+                        "hours": "Lun-Sab",
+                        "hero_visual_mode": StoreSettings.HeroVisualMode.PHOTO,
+                        "hero_image": uploaded_test_image("hero-studio.png"),
+                        "hero_title": "Estación Obsidian",
+                        "hero_text": "Hardware calibrado para gaming y trabajo.",
+                        "about": "",
+                        "terms": "Condiciones reales de la tienda.",
+                        "warranty_policy": "Garantía oficial verificada.",
+                    },
+                    follow=True,
+                )
+                self.assertEqual(response.status_code, 200)
+                settings_obj = StoreSettings.current()
+                self.assertEqual(settings_obj.hero_visual_mode, StoreSettings.HeroVisualMode.PHOTO)
+                self.assertTrue(bool(settings_obj.hero_image))
+
+                home_photo = self.client.get(reverse("store:home"))
+                self.assertContains(home_photo, 'data-hero-mode="photo"')
+                self.assertContains(home_photo, 'class="hero-photo-img"')
+
+    def test_v2_checkout_requires_cedula_full_name_email_zoom_or_mrw_and_agency(self):
+        bad_res = self.client.post(
+            reverse("store:create_order"),
+            data=json.dumps({
+                "checkout_version": 2,
+                "customer_first_name": "Carlos",
+                "customer_last_name": "Rivas",
+                "national_id": "12",
+                "contact_phone": "+58 412 555 0101",
+                "contact_email": "carlos@example.com",
+                "shipping_carrier": "zoom",
+                "shipping_agency": "Agencia ZOOM Chacaíto",
+                "items": [{"id": self.cpu.pk, "quantity": 1, "data": {}}],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(bad_res.status_code, 400)
+
+        bad_carrier = self.client.post(
+            reverse("store:create_order"),
+            data=json.dumps({
+                "checkout_version": 2,
+                "customer_first_name": "Carlos",
+                "customer_last_name": "Rivas",
+                "national_id": "V-25123456",
+                "contact_phone": "+58 412 555 0101",
+                "contact_email": "carlos@example.com",
+                "shipping_carrier": "tealca",
+                "shipping_agency": "Agencia Centro",
+                "items": [{"id": self.cpu.pk, "quantity": 1, "data": {}}],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(bad_carrier.status_code, 400)
+
+        ok_res = self.client.post(
+            reverse("store:create_order"),
+            data=json.dumps({
+                "checkout_version": 2,
+                "customer_first_name": "Carlos",
+                "customer_last_name": "Rivas",
+                "national_id": "v-25123456",
+                "contact_phone": "+58 412 555 0101",
+                "contact_email": "carlos@example.com",
+                "shipping_carrier": "mrw",
+                "shipping_agency": "Agencia MRW Altamira, Torre Británica",
+                "items": [{"id": self.cpu.pk, "quantity": 1, "data": {}}],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(ok_res.status_code, 201)
+        payload = ok_res.json()
+        self.assertIn("C%C3%A9dula%3A%20V-25123456", payload["whatsapp_url"])
+        self.assertIn("Env%C3%ADo%3A%20MRW", payload["whatsapp_url"])
+        order = Order.objects.get(reference=payload["reference"])
+        self.assertEqual(order.customer, "Carlos Rivas")
+        self.assertEqual(order.national_id, "V-25123456")
+        self.assertEqual(order.shipping_carrier, Order.ShippingCarrier.MRW)
+        self.assertEqual(order.shipping_agency, "Agencia MRW Altamira, Torre Británica")
+
+        self.client.force_login(self.superuser)
+        detail = self.client.get(reverse("store_admin:order_detail", args=[order.pk]))
+        self.assertContains(detail, "V-25123456")
+        self.assertContains(detail, "MRW")
+        self.assertContains(detail, "Agencia MRW Altamira")
+
+        csv_res = self.client.get(reverse("store_admin:orders") + "?export=csv")
+        csv_text = csv_res.content.decode("utf-8-sig")
+        self.assertIn("Cédula", csv_text)
+        self.assertIn("V-25123456", csv_text)
+        self.assertIn("Agencia MRW Altamira", csv_text)
+
+    def test_legacy_order_payload_remains_backward_compatible(self):
+        res = self.client.post(
+            reverse("store:create_order"),
+            data=json.dumps({
+                "customer": "Cliente Legado",
+                "contact_phone": "+58 414 999 0000",
+                "items": [{"id": self.cpu.pk, "quantity": 1, "data": {}}],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 201)
+
+    def test_full_page_configurator_renders_with_studio_telemetry(self):
+        response = self.client.get(reverse("store:configurator"))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn('id="builder-root"', html)
+        self.assertIn('data-auto-open="true"', html)
+        self.assertIn('id="builder-headroom"', html)
+        self.assertIn('id="builder-checks-accordion"', html)
+        self.assertNotIn("onclick=", html)
+        self.assertNotIn("style=", html)
+
+    def test_unified_gaming_and_recharges_hub_shows_games_and_digital_products(self):
+        pkg_product = Product.objects.create(
+            name="Valorant 1000 VP",
+            sku="VP-1000",
+            price=Decimal("10.00"),
+            department=self.digital_dept,
+            category=self.keys_cat,
+            availability_status=self.avail,
+            inventory_mode=Product.InventoryMode.NONE,
+            active=True,
+        )
+        game = RechargeGame.objects.create(name="Valorant", slug="valorant", active=True)
+        RechargePackage.objects.create(
+            game=game, product=pkg_product, amount="1000 VP", active=True
+        )
+        standalone_key = Product.objects.create(
+            name="Game Pass Ultimate 1 Mes",
+            sku="GPU-1M-S7",
+            price=Decimal("12.99"),
+            department=self.digital_dept,
+            category=self.keys_cat,
+            availability_status=self.avail,
+            inventory_mode=Product.InventoryMode.NONE,
+            active=True,
+        )
+
+        res = self.client.get(reverse("store:recharges"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Valorant")
+        self.assertContains(res, standalone_key.name)
+
+    def test_navigation_renders_megamenu_and_compare_empty_state_shows_suggestions(self):
+        home_res = self.client.get(reverse("store:home"))
+        self.assertContains(home_res, "nav-megamenu")
+        self.assertContains(home_res, "Gaming &amp; Recargas")
+
+        compare_res = self.client.get(reverse("store:compare"))
+        self.assertEqual(compare_res.status_code, 200)
+        self.assertContains(compare_res, self.cpu.name)
+        self.assertNotContains(compare_res, "data-clear-compare")
+
+    def test_shipping_carrier_lives_in_account_profile_and_cart_reads_from_profile(self):
+        customer = self.user_model.objects.create_user(
+            "cliente_zoom",
+            "zoom@example.com",
+            "ClientePass123!",
+            first_name="Ana",
+            last_name="Pérez",
+        )
+        self.client.force_login(customer)
+        account_res = self.client.post(
+            reverse("store:account"),
+            {
+                "first_name": "Ana",
+                "last_name": "Pérez",
+                "national_id": "V-25123456",
+                "email": "zoom@example.com",
+                "phone": "+58 412 555 0101",
+                "preferred_carrier": "zoom",
+                "preferred_agency": "Agencia ZOOM Chacaíto, Caracas",
+            },
+            follow=True,
+        )
+        self.assertEqual(account_res.status_code, 200)
+        home_res = self.client.get(reverse("store:home"))
+        self.assertContains(home_res, "Agencia ZOOM Chacaíto, Caracas")
+        self.assertNotContains(home_res, 'name="shipping_carrier"')
+
+        order_res = self.client.post(
+            reverse("store:create_order"),
+            data=json.dumps({
+                "checkout_version": 2,
+                "customer_first_name": "Ana",
+                "customer_last_name": "Pérez",
+                "national_id": "V-25123456",
+                "contact_phone": "+58 412 555 0101",
+                "contact_email": "zoom@example.com",
+                "items": [{"id": self.cpu.pk, "quantity": 1, "data": {}}],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(order_res.status_code, 201)
+        order = Order.objects.get(reference=order_res.json()["reference"])
+        self.assertEqual(order.shipping_carrier, Order.ShippingCarrier.ZOOM)
+        self.assertEqual(order.shipping_agency, "Agencia ZOOM Chacaíto, Caracas")
+
+
+class StageEightDirectTopUpSystemTests(TestCase):
+    def setUp(self):
+        from django.core.management import call_command
+
+        call_command("seed_topup_games")
+        self.user_model = get_user_model()
+        self.admin = self.user_model.objects.create_superuser(
+            "topup_admin",
+            "topup@senkaimon.test",
+            "TopUpAdmin123!",
+        )
+        StoreSettings.objects.update_or_create(
+            pk=1,
+            defaults={"name": "SENKAIMON REBORN", "whatsapp": "584121234567"},
+        )
+
+    def test_seed_topup_games_populates_10_games_and_42_packages(self):
+        self.assertEqual(RechargeGame.objects.filter(active=True).count(), 10)
+        self.assertEqual(RechargePackage.objects.filter(active=True).count(), 42)
+        mlbb = RechargeGame.objects.get(slug="mobile-legends")
+        self.assertTrue(mlbb.requires_zone_id)
+        self.assertFalse(mlbb.requires_server)
+        genshin = RechargeGame.objects.get(slug="genshin-impact")
+        self.assertTrue(genshin.requires_server)
+        self.assertIn("America", genshin.server_options)
+
+    def test_validate_id_endpoint_validates_zone_server_valorant_invalid_and_error(self):
+        url = reverse("store:validate_topup_player")
+
+        mlbb_ok = self.client.post(
+            url,
+            data=json.dumps({
+                "game_slug": "mobile-legends",
+                "user_id": "123456789",
+                "zone_id": "2045",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(mlbb_ok.status_code, 200)
+        self.assertTrue(mlbb_ok.json()["valid"])
+        self.assertTrue(mlbb_ok.json()["nickname"])
+
+        mlbb_missing_zone = self.client.post(
+            url,
+            data=json.dumps({"game_slug": "mobile-legends", "user_id": "123456789"}),
+            content_type="application/json",
+        )
+        self.assertEqual(mlbb_missing_zone.status_code, 400)
+
+        genshin_ok = self.client.post(
+            url,
+            data=json.dumps({
+                "game_slug": "genshin-impact",
+                "user_id": "601234567",
+                "server": "America",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(genshin_ok.status_code, 200)
+        self.assertEqual(genshin_ok.json()["region"], "America")
+
+        val_bad_tag = self.client.post(
+            url,
+            data=json.dumps({"game_slug": "valorant", "user_id": "PlayerSinTag"}),
+            content_type="application/json",
+        )
+        self.assertEqual(val_bad_tag.status_code, 400)
+
+        invalid_id = self.client.post(
+            url,
+            data=json.dumps({"game_slug": "free-fire", "user_id": "0000"}),
+            content_type="application/json",
+        )
+        self.assertEqual(invalid_id.status_code, 400)
+        self.assertFalse(invalid_id.json()["valid"])
+
+        error_id = self.client.post(
+            url,
+            data=json.dumps({"game_slug": "free-fire", "user_id": "err500"}),
+            content_type="application/json",
+        )
+        self.assertEqual(error_id.status_code, 400)
+
+    def test_paid_transition_auto_fulfills_topup_idempotently(self):
+        from .services import fulfill_topup_order
+
+        pkg = RechargePackage.objects.select_related("product", "game").get(provider_sku="FF-100-10")
+        order_res = self.client.post(
+            reverse("store:create_order"),
+            data=json.dumps({
+                "customer": "Gamer Prueba",
+                "contact_phone": "+58 412 555 0199",
+                "items": [{
+                    "id": pkg.product_id,
+                    "quantity": 1,
+                    "data": {"player_user_id": "99887766", "player_nickname": "SENK_9988PRO"},
+                }],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(order_res.status_code, 201)
+        order = Order.objects.get(reference=order_res.json()["reference"])
+        self.assertEqual(order.player_user_id, "99887766")
+        self.assertEqual(order.player_nickname, "SENK_9988PRO")
+        self.assertEqual(order.fulfillment_status, Order.FulfillmentStatus.PENDING)
+
+        paid_order = change_order_status(
+            order_id=order.pk,
+            new_status=Order.Status.PAID,
+            actor=self.admin,
+        )
+        self.assertEqual(paid_order.status, Order.Status.PAID)
+        self.assertEqual(paid_order.fulfillment_status, Order.FulfillmentStatus.DELIVERED)
+        self.assertTrue(paid_order.provider_tx_id.startswith("MOCK-"))
+        first_tx = paid_order.provider_tx_id
+        first_attempts = len(paid_order.fulfillment_response.get("attempts", []))
+        self.assertEqual(first_attempts, 1)
+
+        # Idempotency check: re-running fulfill_topup_order must NOT dispatch again
+        second_run = fulfill_topup_order(order_id=order.pk, actor=self.admin, force_retry=True)
+        self.assertEqual(second_run.provider_tx_id, first_tx)
+        self.assertEqual(len(second_run.fulfillment_response.get("attempts", [])), 1)
+
+    def test_failed_topup_allows_admin_retry_on_order_detail(self):
+        pkg = RechargePackage.objects.select_related("product", "game").get(provider_sku="BS-100")
+        order_res = self.client.post(
+            reverse("store:create_order"),
+            data=json.dumps({
+                "customer": "Gamer Retry",
+                "contact_phone": "+58 412 555 0188",
+                "items": [{
+                    "id": pkg.product_id,
+                    "quantity": 1,
+                    "data": {"player_user_id": "fail_test_1"},
+                }],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(order_res.status_code, 201)
+        order = Order.objects.get(reference=order_res.json()["reference"])
+
+        paid_order = change_order_status(
+            order_id=order.pk,
+            new_status=Order.Status.PAID,
+            actor=self.admin,
+        )
+        self.assertEqual(paid_order.fulfillment_status, Order.FulfillmentStatus.FAILED)
+        self.assertEqual(paid_order.provider_tx_id, "")
+
+        self.client.force_login(self.admin)
+        detail = self.client.get(reverse("store_admin:order_detail", args=[order.pk]))
+        self.assertContains(detail, "Reintentar recarga")
+
+        # Fix player ID and trigger admin retry
+        Order.objects.filter(pk=order.pk).update(player_user_id="77665544")
+        retry_res = self.client.post(
+            reverse("store_admin:order_retry_topup", args=[order.pk]),
+            follow=True,
+        )
+        self.assertEqual(retry_res.status_code, 200)
+        order.refresh_from_db()
+        self.assertEqual(order.fulfillment_status, Order.FulfillmentStatus.DELIVERED)
+        self.assertTrue(order.provider_tx_id.startswith("MOCK-"))
+
+
+

@@ -32,28 +32,27 @@ def normalize(value):
 
 def product_role(product):
     category = normalize(product.category.name)
-    if "procesador" in category:
+    parent = normalize(product.category.parent.name) if product.category.parent_id else ""
+    combined = f"{category} {parent}".strip()
+    if "procesador" in combined or "cpu" in combined:
         return "cpu"
-    if "placa" in category or "motherboard" in category or "tarjeta madre" in category:
+    if "placa" in combined or "motherboard" in combined or "tarjeta madre" in combined:
         return "motherboard"
-    if "memoria ram" in category or category == "ram":
+    if "memoria ram" in combined or "memorias ram" in combined or re.search(r"\bram\b", combined):
         return "ram"
-    if "tarjeta grafica" in category or category == "gpu":
+    if "tarjeta grafica" in combined or "tarjetas graficas" in combined or re.search(r"\bgpu\b", combined):
         return "gpu"
-    if "almacenamiento" in category or (
-        product.category.parent_id
-        and "almacenamiento" in normalize(product.category.parent.name)
-    ):
+    if "almacenamiento" in combined or "ssd" in combined or "nvme" in combined or "hdd" in combined:
         return "storage"
-    if "fuente" in category or "psu" in category:
+    if "fuente" in combined or re.search(r"\bpsu\b", combined):
         return "psu"
-    if "refrigeracion" in category or "cooler" in category:
+    if "refrigeracion" in combined or "cooler" in combined:
         return "cooling"
-    if "gabinete" in category or "case" in category:
+    if "gabinete" in combined or "chasis" in combined or re.search(r"\bcase\b", combined):
         return "case"
-    if "ventilador" in category:
+    if "ventilador" in combined:
         return "fans"
-    if "accesorio" in category or "otro componente" in category:
+    if "accesorio" in combined or "otro componente" in combined:
         return "accessories"
     return None
 

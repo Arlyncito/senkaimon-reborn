@@ -1,2 +1,6 @@
 Django>=6.0,<6.1
 Pillow>=11.0
+psycopg[binary]>=3.2,<3.4
+whitenoise>=6.7,<7.0
+waitress>=3.0,<4.0; sys_platform == "win32"
+gunicorn>=23.0; sys_platform != "win32"

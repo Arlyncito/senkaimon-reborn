@@ -1,0 +1,11 @@
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="catalog-pagination" aria-label="{{ aria_label|default:'Páginas' }}">
+  {% if page_obj.has_previous %}
+    <a href="?{% if query_string %}{{ query_string }}&amp;{% endif %}page={{ page_obj.previous_page_number }}{{ anchor|default:'' }}" {% if is_ajax_catalog %}data-catalog-page{% endif %}>← Anterior</a>
+  {% endif %}
+  <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}
+    <a href="?{% if query_string %}{{ query_string }}&amp;{% endif %}page={{ page_obj.next_page_number }}{{ anchor|default:'' }}" {% if is_ajax_catalog %}data-catalog-page{% endif %}>Siguiente →</a>
+  {% endif %}
+</nav>
+{% endif %}

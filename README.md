@@ -7,14 +7,13 @@ Tienda en Django con SQLite. El catálogo, los departamentos, las condiciones, l
 - `senkaimon/`: configuración, seguridad y rutas del proyecto.
 - `store/models.py`: departamentos, categorías, campos técnicos y de pedido, productos, galerías, condiciones, disponibilidad, pedidos, historial, inventario, opiniones y contenido.
 - `store/forms.py`: validación de categorías, departamentos, productos y contenido.
-- `store/views.py`: catálogo, detalle, checkout y operaciones de administración.
+- `store/views/`: paquete modular (`public.py`, `admin_dashboard.py`, `admin_catalog.py`, `admin_operations.py`, `helpers.py`) para tienda, configurador, checkout y operaciones.
 - `store/migrations/`: esquema y migraciones de datos.
 - `templates/store/`: tienda, fichas, formularios y gestión.
-- `static/store/`: estilos, interacciones y favicon.
+- `frontend/src/`: sistema de diseño en Tailwind CSS v4 + módulos TypeScript (incluyendo escena 3D WebGL opcional en Three.js) compilados con Vite hacia `static/store/dist/`.
+- `static/store/`: favicon, ilustraciones locales y bundles compilados en `dist/`.
 - `db.sqlite3`: base de datos local; se excluye del control de versiones.
 - `media/`: fotografías cargadas; se excluyen del control de versiones.
-
-`server.js`, `index (1).html`, `admin.html` y `data/` son archivos heredados de la versión Node/estática; no forman parte del proceso Django activo.
 
 ## Departamentos y categorías
 
@@ -96,9 +95,23 @@ python manage.py runserver
 
 `npm start` también ejecuta `python manage.py runserver`.
 
-## Configuración y seguridad
+## Configuración, PostgreSQL y seguridad
 
-Copia `.env.example` como referencia para las variables del entorno. El proyecto no carga archivos `.env` automáticamente; establece sus variables en el entorno del proceso antes de iniciar Django. En desarrollo, si no se define `DJANGO_SECRET_KEY`, Django genera una clave aleatoria de proceso (las sesiones se invalidan al reiniciar). En producción la clave es obligatoria.
+Copia `.env.example` hacia `.env` para configurar el entorno local o define variables de proceso antes de iniciar Django (`settings.py` carga `.env` automáticamente sin sobrescribir variables ya exportadas). En desarrollo, si no se define `DJANGO_SECRET_KEY`, Django genera una clave aleatoria de proceso (las sesiones se invalidan al reiniciar). En producción la clave es obligatoria.
+
+### Usar PostgreSQL (Docker o servidor local)
+
+1. Copia `.env.example` a `.env` y define `DATABASE_URL` o `DB_ENGINE=postgresql` con `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` y `DB_PORT` (si no se configuran, Django usa `db.sqlite3` como respaldo local controlado).
+2. Si utilizas Docker Desktop:
+   ```powershell
+   docker compose up -d db
+   ```
+3. Aplica las migraciones en PostgreSQL (incluyendo índices B-Tree compuestos e índices GIN `jsonb_path_ops` de la migración `0017`) y transfiere los datos actuales desde `db.sqlite3`:
+   ```powershell
+   py -3.13 manage.py migrate
+   py -3.13 manage.py migrate_sqlite_to_postgres --dry-run
+   py -3.13 manage.py migrate_sqlite_to_postgres --reset-target
+   ```
 
 ```powershell
 $env:DJANGO_SECRET_KEY = "genera-y-guarda-tu-propia-clave"

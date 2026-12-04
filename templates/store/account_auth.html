@@ -1,0 +1,48 @@
+{% extends "store/base.html" %}
+{% block title %}{% if mode == "register" %}Crear cuenta{% else %}Iniciar sesión{% endif %} · {{ config.name|default:"SENKAIMON REBORN" }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex,nofollow">{% endblock %}
+{% block content %}
+<main id="main-content" tabindex="-1" class="wrap account-auth-page">
+  <div class="account-auth-shell">
+    <section class="account-auth-aside">
+      <span class="eyebrow eyebrow-green">PROGRAMA SENKAIMON CLUB</span>
+      <h1>{% if mode == "register" %}Sube de nivel en cada upgrade{% else %}Bienvenido de nuevo{% endif %}</h1>
+      <p>Guarda tus favoritos en la nube, consulta el estado real de tus pedidos y desbloquea beneficios automáticos desde <strong>Bronce</strong> hasta <strong>Élite VIP</strong>.</p>
+      <ul class="account-tier-preview-list">
+        <li><b>Bronce</b><span>Historial centralizado y favoritos sincronizados</span></li>
+        <li><b>Plata</b><span>3% de beneficio automático · 2 pedidos o $250</span></li>
+        <li><b>Oro</b><span>6% de beneficio automático · 5 pedidos o $750</span></li>
+        <li><b>Élite VIP</b><span>10% de beneficio automático · 10 pedidos o $1,800</span></li>
+      </ul>
+    </section>
+
+    <section class="account-auth-card" aria-labelledby="auth-form-title">
+      <nav class="auth-mode-tabs" aria-label="Modo de acceso">
+        <a href="{% url 'store:login' %}{% if next %}?next={{ next|urlencode }}{% endif %}" {% if mode == "login" %}aria-current="page"{% endif %}>Iniciar sesión</a>
+        <a href="{% url 'store:register' %}{% if next %}?next={{ next|urlencode }}{% endif %}" {% if mode == "register" %}aria-current="page"{% endif %}>Crear cuenta</a>
+      </nav>
+      <h2 id="auth-form-title">{% if mode == "register" %}Registro de cliente{% else %}Accede a tu cuenta{% endif %}</h2>
+      <form method="post" class="account-form" novalidate>
+        {% csrf_token %}
+        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+        {% if form.non_field_errors %}
+        <div class="filter-error-list" role="alert">
+          {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+        </div>
+        {% endif %}
+        {% for field in form %}
+        <div class="form-field">
+          <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span aria-hidden="true">*</span>{% endif %}</label>
+          {{ field }}
+          {% if field.help_text %}<small class="field-help">{{ field.help_text|striptags }}</small>{% endif %}
+          {% for error in field.errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
+        </div>
+        {% endfor %}
+        <button class="button button-green button-full" type="submit">
+          {% if mode == "register" %}Crear cuenta y continuar{% else %}Entrar a mi cuenta{% endif %}
+        </button>
+      </form>
+    </section>
+  </div>
+</main>
+{% endblock %}

@@ -1,28 +1,106 @@
 {% extends "store/base.html" %}
-{% block title %}Recargas de juegos · {{ config.name }}{% endblock %}
+{% block title %}Gaming y Recargas Digitales · {{ config.name }}{% endblock %}
+{% block meta_description %}Centro unificado de recargas directas para juegos, tarjetas de regalo, claves y productos digitales en {{ config.name }}.{% endblock %}
 {% block content %}
-<main class="wrap recharge-page">
-  <div class="breadcrumbs"><a href="{% url 'store:home' %}">Inicio</a> / Gaming y recargas</div>
-  <header class="recharge-heading">
-    <span class="eyebrow">GAMING Y MERCADO DIGITAL</span>
-    <h1>Recargas para tus juegos</h1>
-    <p>Selecciona un juego para ver los paquetes disponibles y los datos necesarios para solicitar tu recarga.</p>
-    <form class="recharge-search" method="get" role="search">
-      <label class="sr-only" for="recharge-search">Buscar juego</label>
-      <input id="recharge-search" name="q" value="{{ search }}" placeholder="Buscar por nombre de juego">
-      <button class="button button-dark">Buscar</button>
-    </form>
+<main id="main-content" tabindex="-1" class="wrap recharge-page">
+  <nav class="breadcrumbs" aria-label="Ruta de navegación">
+    <a href="{% url 'store:home' %}">Inicio</a>
+    <span aria-hidden="true">/</span>
+    <span aria-current="page">Gaming & Recargas</span>
+  </nav>
+
+  <header class="gaming-hub-hero">
+    <div class="gaming-hub-copy">
+      <span class="eyebrow eyebrow-green">GAMING & MERCADO DIGITAL UNIFICADO</span>
+      <h1>Recargas directas, claves y saldo digital en un solo lugar</h1>
+      <p>Elige tu juego para recargas directas con UID o explora licencias, tarjetas de regalo y suscripciones del mercado digital.</p>
+      <form class="recharge-search" method="get" role="search">
+        <label class="sr-only" for="recharge-search">Buscar juego o producto digital</label>
+        <input id="recharge-search" name="q" value="{{ search }}" placeholder="Buscar juego, recarga, gift card o suscripción" autocomplete="off">
+        {% if selected_category %}<input type="hidden" name="cat" value="{{ selected_category }}">{% endif %}
+        <button type="submit" class="button button-green">Buscar</button>
+        {% if search or selected_category %}<a class="button button-quiet" href="{% url 'store:recharges' %}">Ver todo</a>{% endif %}
+      </form>
+      <div class="hub-anchor-links">
+        <a href="#juegos-recargas">Recargas por ID ({{ games|length }})</a>
+        <a href="#mercado-digital">Mercado digital ({{ digital_products|length }})</a>
+      </div>
+    </div>
+    <div class="gaming-hub-telemetry">
+      <div><small>ENTREGA DIGITAL</small><b>Coordinación directa</b></div>
+      <div><small>RECARGAS VERIFICADAS</small><b>Paquetes por servidor y UID</b></div>
+      <div><small>ATENCIÓN</small><b>Confirmación en tiempo real</b></div>
+    </div>
   </header>
-  <section class="recharge-game-grid recharge-game-grid-large" aria-label="Juegos disponibles">
-    {% for game in games %}
-      <a class="recharge-game-card" href="{% url 'store:recharge_game' game.slug %}">
-        {% if game.image %}<img src="{{ game.image.url }}" alt="" loading="lazy">{% else %}<span class="recharge-game-mark" aria-hidden="true">{{ game.name|slice:":1" }}</span>{% endif %}
-        <span class="recharge-game-card-copy"><b>{{ game.name }}</b><small>{{ game.packages.count }} paquete{{ game.packages.count|pluralize }} disponible{{ game.packages.count|pluralize }}</small></span>
-        <span class="recharge-game-arrow" aria-hidden="true">↗</span>
+
+  <section class="hub-section" id="juegos-recargas" aria-labelledby="hub-recharges-title">
+    <div class="section-heading">
+      <div>
+        <span class="eyebrow eyebrow-green">01 · RECARGAS POR JUEGO</span>
+        <h2 id="hub-recharges-title">Recargas rápidas por ID / UID</h2>
+        <p>Selecciona un juego para ver sus paquetes activos y los datos requeridos en checkout.</p>
+      </div>
+    </div>
+    <div class="topup-games-grid">
+      {% for game in games %}
+      <a class="topup-game-tile" href="{% url 'store:recharge_game' game.slug %}">
+        <div class="topup-game-cover">
+          {% if game.image %}
+            <img src="{{ game.image.url }}" alt="{{ game.name }}" loading="lazy" width="320" height="320">
+          {% endif %}
+          <span class="topup-region-pill">{{ game.region_label|default:"Global" }}</span>
+        </div>
+        <div class="topup-game-copy">
+          <b>{{ game.name }}</b>
+          <small>{{ game.currency_name }} · {{ game.active_package_count }} paquete{{ game.active_package_count|pluralize }} disponible{{ game.active_package_count|pluralize }}</small>
+        </div>
       </a>
-    {% empty %}
-      <div class="recharge-empty"><span class="eyebrow">CATÁLOGO EN ACTUALIZACIÓN</span><h2>{% if search %}No encontramos ese juego{% else %}Pronto habrá juegos disponibles{% endif %}</h2><p>{% if search %}Prueba con otro nombre o revisa todos los juegos.{% else %}Cuando la tienda publique juegos y paquetes, aparecerán aquí.{% endif %}</p>{% if search %}<a class="button button-quiet" href="{% url 'store:recharges' %}">Ver todos los juegos</a>{% endif %}</div>
-    {% endfor %}
+      {% empty %}
+      <div class="empty-state hub-empty-state">
+        <span class="empty-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="10" rx="4"/><path d="M8 10v4M6 12h4"/><circle cx="15.5" cy="11" r="1"/><circle cx="17.5" cy="13" r="1"/></svg>
+        </span>
+        <h3>{% if search %}No encontramos recargas para «{{ search }}»{% else %}Aún no hay recargas de juegos activas{% endif %}</h3>
+        <p>{% if search %}Prueba con otro término o revisa el catálogo de mercado digital abajo.{% else %}Cuando publiquemos juegos y paquetes desde administración, aparecerán aquí.{% endif %}</p>
+        {% if config.whatsapp %}
+        <a class="button button-green" href="https://wa.me/{{ config.whatsapp }}?text=Hola%2C%20quiero%20consultar%20por%20recargas%20digitales" target="_blank" rel="noopener">Cotizar por WhatsApp ↗</a>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="hub-section" id="mercado-digital" aria-labelledby="hub-digital-title">
+    <div class="section-heading">
+      <div>
+        <span class="eyebrow">02 · CATÁLOGO DIGITAL</span>
+        <h2 id="hub-digital-title">Claves, gift cards y contenido digital</h2>
+        <p>Productos digitales publicados en la tienda, listos para añadir a la bolsa.</p>
+      </div>
+      {% if digital_categories %}
+      <div class="hub-cat-pills" aria-label="Filtrar mercado digital">
+        <a class="hub-cat-pill {% if not selected_category %}is-active{% endif %}" href="{% url 'store:recharges' %}{% if search %}?q={{ search|urlencode }}{% endif %}#mercado-digital">Todo</a>
+        {% for cat in digital_categories %}
+        <a class="hub-cat-pill {% if selected_category == cat.slug %}is-active{% endif %}" href="{% url 'store:recharges' %}?cat={{ cat.slug }}{% if search %}&q={{ search|urlencode }}{% endif %}#mercado-digital">{{ cat.name }}</a>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% if digital_products %}
+    <div class="product-grid">{% for product in digital_products %}{% include "store/product_card.html" %}{% endfor %}</div>
+    {% else %}
+    <div class="empty-state hub-empty-state">
+      <span class="empty-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 3 21 8 21 16 12 21 3 16 3 8"/><path d="m12 12 9-4.5M12 12v9M12 12 3 7.5"/></svg>
+      </span>
+      <h3>{% if search %}Sin productos digitales para «{{ search }}»{% else %}Mercado digital en expansión{% endif %}</h3>
+      <p>También puedes solicitarnos cotizaciones de tarjetas, pases o licencias directamente por WhatsApp.</p>
+      {% if config.whatsapp %}
+      <a class="button button-quiet" href="https://wa.me/{{ config.whatsapp }}?text=Hola%2C%20busco%20un%20producto%20digital" target="_blank" rel="noopener">Consultar producto digital ↗</a>
+      {% endif %}
+    </div>
+    {% endif %}
   </section>
 </main>
+{{ product_payload|json_script:"component-data" }}
 {% endblock %}

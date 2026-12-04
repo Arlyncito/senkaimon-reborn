@@ -16,8 +16,10 @@ from .models import (
     AvailabilityStatus,
     Category,
     CategorySpecification,
+    CustomerProfile,
     Department,
     InventoryMovement,
+    LoyaltyTier,
     Order,
     OrderInternalNote,
     OrderLineItem,
@@ -32,6 +34,7 @@ from .models import (
     Review,
     ReviewModerationEvent,
     StoreSettings,
+    TierAuditEvent,
 )
 from .services import delete_review as delete_review_record
 
@@ -268,3 +271,34 @@ class ReviewModerationEventAdmin(admin.ModelAdmin):
 class StoreSettingsAdmin(admin.ModelAdmin):
     def has_add_permission(self, request):
         return not StoreSettings.objects.exists()
+
+
+@admin.register(LoyaltyTier)
+class LoyaltyTierAdmin(admin.ModelAdmin):
+    list_display = ("name", "code", "rank", "min_orders", "min_spent", "discount_percent", "active")
+    list_editable = ("min_orders", "min_spent", "discount_percent", "active")
+    ordering = ("rank",)
+
+
+@admin.register(CustomerProfile)
+class CustomerProfileAdmin(admin.ModelAdmin):
+    list_display = ("user", "tier", "manual_tier", "completed_orders_count", "lifetime_spent")
+    list_filter = ("tier", "manual_tier")
+    search_fields = ("user__username", "user__email", "user__first_name", "phone")
+    raw_id_fields = ("user",)
+
+
+@admin.register(TierAuditEvent)
+class TierAuditEventAdmin(admin.ModelAdmin):
+    list_display = ("profile", "previous_tier_name", "new_tier_name", "manual_override", "actor", "created_at")
+    list_filter = ("manual_override", "created_at")
+    readonly_fields = tuple(field.name for field in TierAuditEvent._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

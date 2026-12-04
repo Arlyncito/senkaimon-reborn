@@ -1,3 +1,23 @@
 {% extends "store/base.html" %}
 {% block title %}{{ title }} · {{ config.name }}{% endblock %}
-{% block content %}<main class="wrap legal-page"><span class="eyebrow">INFORMACIÓN PARA CLIENTES</span><h1>{{ title }}</h1><p class="legal-warning">Esta información puede contener un borrador. Confirma los términos definitivos con la tienda antes de realizar tu compra.</p><div class="legal-copy">{{ content|linebreaks }}</div></main>{% endblock %}
+{% block content %}
+<main id="main-content" tabindex="-1" class="wrap legal-page">
+  <nav class="breadcrumbs" aria-label="Ruta de navegación">
+    <a href="{% url 'store:home' %}">Inicio</a>
+    <span aria-hidden="true">/</span>
+    <span aria-current="page">{{ title }}</span>
+  </nav>
+  <span class="eyebrow">INFORMACIÓN PARA CLIENTES</span>
+  <h1>{{ title }}</h1>
+  {% if is_draft_legal %}
+  <p class="legal-warning" role="note">Esta información contiene un borrador. Confirma los términos definitivos con la tienda antes de realizar tu compra.</p>
+  {% endif %}
+  <div class="legal-copy">{{ content|linebreaks }}</div>
+  <div class="legal-footer-actions">
+    <a class="button button-quiet" href="{% url 'store:home' %}">← Volver a la tienda</a>
+    {% if config.whatsapp %}
+    <a class="button button-green" target="_blank" rel="noopener" href="https://wa.me/{{ config.whatsapp }}">Consultar por WhatsApp ↗</a>
+    {% endif %}
+  </div>
+</main>
+{% endblock %}

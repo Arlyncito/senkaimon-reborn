@@ -1,58 +1,318 @@
-{% load static %}
+{% load static store_seo %}
 <!doctype html>
 <html lang="es">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111511">
-  <meta name="description" content="Componentes, periféricos y gaming. Compra con atención personal y confirma por WhatsApp.">
+  <meta name="theme-color" content="#0d100e">
+  {% block robots %}{% if noindex_page %}<meta name="robots" content="noindex,follow">{% else %}<meta name="robots" content="index,follow">{% endif %}{% endblock %}
+  <meta name="description" content="{% block meta_description %}Componentes, periféricos y gaming. Compra con atención personal y confirma por WhatsApp.{% endblock %}">
+  {% if canonical_url %}<link rel="canonical" href="{% block canonical_url %}{{ canonical_url }}{% endblock %}">{% endif %}
   <link rel="icon" href="{% static 'store/favicon.svg' %}" type="image/svg+xml">
   <title>{% block title %}SENKAIMON REBORN · Tecnología y gaming{% endblock %}</title>
+  <meta property="og:site_name" content="{{ config.name|default:'SENKAIMON REBORN' }}">
+  <meta property="og:locale" content="es_ES">
+  <meta property="og:type" content="{% block og_type %}website{% endblock %}">
+  <meta property="og:title" content="{% block og_title %}{{ config.name|default:'SENKAIMON REBORN' }} · Tecnología y gaming{% endblock %}">
+  <meta property="og:description" content="{% block og_description %}Componentes, periféricos y gaming. Compra con atención personal y confirma por WhatsApp.{% endblock %}">
+  {% if canonical_url %}<meta property="og:url" content="{% block og_url %}{{ canonical_url }}{% endblock %}">{% endif %}
+  {% block og_image %}{% endblock %}
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'store/site.css' %}">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'store/dist/storefront.css' %}">
+  {% if structured_data %}{{ structured_data|json_ld }}{% endif %}
   {% block head %}{% endblock %}
 </head>
 <body>
+<a class="skip-link" href="#main-content">Saltar al contenido</a>
 <header class="site-header">
-  <div class="topline"><div class="wrap topline-inner"><span>Una mejor experiencia para tu próximo setup.</span><span>Atención personalizada · Existencias y pedidos por confirmar</span></div></div>
-  <div class="wrap header-main">
-    <a class="brand" href="{% url 'store:home' %}" aria-label="SENKAIMON, inicio"><span class="brand-mark">S</span><span><b>SENKAIMON</b><small>REBORN · TECH & GAMING</small></span></a>
-    <form class="header-search" method="get" action="{% url 'store:home' %}"><input name="q" value="{{ search }}" placeholder="¿Qué estás buscando?" aria-label="Buscar productos" list="search-suggestions" autocomplete="off" data-suggestions-url="{% url 'store:search_suggestions' %}"><datalist id="search-suggestions"></datalist><button aria-label="Buscar">⌕</button></form>
-    <div class="header-actions"><a class="header-link" href="{% url 'store:favorites' %}" data-favorites-link>♡ <span>Favoritos</span> <b class="nav-count" data-favorite-count>0</b></a><button class="cart-trigger" data-open-cart>Bolsa <span id="cart-count">0</span></button></div>
+  <div class="topline">
+    <div class="wrap topline-inner">
+      <span>Una mejor experiencia para tu próximo setup.</span>
+      <span>Atención personalizada · Existencias y pedidos por confirmar</span>
+    </div>
   </div>
-  <nav class="main-nav"><div class="wrap nav-inner">
-    <a href="{% url 'store:home' %}">Inicio</a>
-    {% for value,label in departments %}{% if value %}<a href="{% url 'store:home' %}?departamento={{ value }}">{{ label }}</a>{% endif %}{% endfor %}
-    <a href="{% url 'store:recharges' %}">Recargas</a>
-    <a href="{% url 'store:home' %}?ofertas=1" class="nav-sale">Ofertas</a>
-    <a href="{% url 'store:compare' %}" data-compare-link>Comparador <span data-compare-count>0</span></a>
-    <a href="{% url 'store:home' %}#configurador">Configurar PC</a>
-  </div></nav>
+  <div class="wrap header-main">
+    <a class="brand" href="{% url 'store:home' %}" aria-label="SENKAIMON, inicio">
+      <span class="brand-mark" aria-hidden="true">S</span>
+      <span><b>SENKAIMON</b><small>REBORN · TECH & GAMING</small></span>
+    </a>
+    <form class="header-search" method="get" action="{% url 'store:home' %}" role="search" data-search-form>
+      <input
+        id="header-search-input"
+        name="q"
+        value="{{ search }}"
+        placeholder="¿Qué estás buscando? Ej. RTX, DDR5, AM5…"
+        aria-label="Buscar productos"
+        aria-autocomplete="list"
+        aria-expanded="false"
+        aria-controls="search-popover"
+        autocomplete="off"
+        data-suggestions-url="{% url 'store:search_suggestions' %}"
+      >
+      <kbd class="search-shortcut" aria-hidden="true">Ctrl K</kbd>
+      <button type="submit" aria-label="Buscar">
+        <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      </button>
+      <div class="search-popover" id="search-popover" role="listbox" aria-label="Sugerencias de productos" hidden></div>
+    </form>
+    <div class="header-actions">
+      <a class="header-link header-account-link" href="{% if request.user.is_authenticated %}{% url 'store:account' %}{% else %}{% url 'store:login' %}{% endif %}" data-account-favorites-url="{% url 'store:account_favorites_sync' %}" aria-label="{% if request.user.is_authenticated %}Mi cuenta{% else %}Ingresar o crear cuenta{% endif %}">
+        <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span class="header-link-label">{% if request.user.is_authenticated %}{{ request.user.first_name|default:request.user.get_username|truncatechars:14 }}{% else %}Cuenta{% endif %}</span>
+        {% if customer_profile and customer_profile.tier %}<b class="tier-pill tier-pill--{{ customer_profile.tier.badge_theme }}">{{ customer_profile.tier.name }}</b>{% endif %}
+      </a>
+      <a class="header-link" href="{% url 'store:favorites' %}" data-favorites-link aria-label="Favoritos">
+        <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+        <span class="header-link-label">Favoritos</span>
+        <b class="nav-count" data-favorite-count>0</b>
+      </a>
+      <button class="cart-trigger" type="button" data-open-cart>
+        <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+        <span>Bolsa</span>
+        <span id="cart-count">0</span>
+      </button>
+    </div>
+  </div>
+  <nav class="main-nav" aria-label="Navegación principal">
+    <div class="wrap nav-shell">
+      <div class="nav-megamenu-wrap">
+        <button type="button" class="nav-megamenu-trigger" data-megamenu-trigger aria-expanded="false" aria-controls="nav-megamenu">
+          <svg class="sr-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Catálogo</span>
+          <svg class="nav-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+      </div>
+      <div class="nav-scroll-shell">
+        <div class="nav-inner">
+          <a href="{% url 'store:home' %}">Inicio</a>
+          <a href="{% url 'store:department' 'components' %}">Componentes</a>
+          <a href="{% url 'store:department' 'peripherals' %}">Periféricos</a>
+          <a href="{% url 'store:department' 'computers' %}">PCs Armados</a>
+          <a href="{% url 'store:recharges' %}">Gaming &amp; Recargas</a>
+          <a href="{% url 'store:offers' %}" class="nav-sale">Ofertas</a>
+          <a href="{% url 'store:compare' %}" data-compare-link>Comparador <span class="nav-count" data-compare-count>0</span></a>
+        </div>
+      </div>
+    </div>
+    <div class="nav-megamenu" id="nav-megamenu" hidden>
+      <div class="wrap nav-megamenu-grid">
+        {% for dept in nav_departments %}
+        <div class="megamenu-col">
+          <a class="megamenu-dept" href="{% if dept.code == 'gaming-digital' %}{% url 'store:recharges' %}{% else %}{% url 'store:department' dept.code %}{% endif %}">
+            {% if dept.image %}<img class="megamenu-dept-thumb" src="{{ dept.image.url }}" alt="" loading="lazy" width="24" height="24">{% endif %}
+            <b>{{ dept.name }}</b>
+            <span aria-hidden="true">→</span>
+          </a>
+          <ul class="megamenu-cats">
+            {% if dept.code == 'gaming-digital' %}
+              <li><a href="{% url 'store:recharges' %}#juegos-recargas">Recargas rápidas (UID / ID)</a></li>
+              <li><a href="{% url 'store:recharges' %}#mercado-digital">Keys, tarjetas y saldo digital</a></li>
+            {% endif %}
+            {% for cat in dept.categories.all|slice:":7" %}
+              <li><a href="{% url 'store:category' cat.slug %}">{% if cat.parent %}{{ cat.parent.name }} / {% endif %}{{ cat.name }}</a></li>
+            {% empty %}
+              <li><a href="{% url 'store:department' dept.code %}">Explorar {{ dept.name }}</a></li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </nav>
 </header>
-{% if messages %}<div class="wrap messages">{% for message in messages %}<div class="message {{ message.tags }}">{{ message }}</div>{% endfor %}</div>{% endif %}
+{% if messages %}
+<div class="wrap messages">
+  {% for message in messages %}
+  <div class="message {{ message.tags }}" role="{% if 'error' in message.tags or 'warning' in message.tags %}alert{% else %}status{% endif %}" aria-live="polite">
+    <span class="message-body">{{ message }}</span>
+    <button type="button" class="message-close" data-dismiss-message aria-label="Cerrar aviso">×</button>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
 {% block content %}{% endblock %}
 <footer class="site-footer">
   <div class="wrap footer-grid">
-    <div><a class="brand brand-light" href="{% url 'store:home' %}"><span class="brand-mark">S</span><span><b>{{ config.name|default:"SENKAIMON REBORN" }}</b><small>TECNOLOGÍA Y GAMING</small></span></a><p class="footer-copy">{{ config.about|default:"Tecnología seleccionada, asesoría cercana y una compra clara desde el primer mensaje." }}</p></div>
-    <div><h3>Explora</h3>{% for value,label in departments %}{% if value %}<a href="{% url 'store:home' %}?departamento={{ value }}">{{ label }}</a>{% endif %}{% endfor %}<a href="{% url 'store:recharges' %}">Recargas de juegos</a></div>
-    <div><h3>Información</h3><a href="{% url 'store:terms' %}">Términos y condiciones</a><a href="{% url 'store:warranty' %}">Garantía</a><a href="mailto:{{ config.email }}">{{ config.email|default:"Escríbenos" }}</a>{% if config.hours %}<p>{{ config.hours }}</p>{% endif %}</div>
-    <div><h3>Atención directa</h3><p>¿Tienes dudas antes de elegir? Te ayudamos a encontrar la opción adecuada para ti.</p>{% if config.whatsapp %}<a class="footer-cta" target="_blank" rel="noopener" href="https://wa.me/{{ config.whatsapp }}">Hablar por WhatsApp ↗</a>{% else %}<p class="muted">El canal de WhatsApp se configura desde el panel.</p>{% endif %}</div>
+    <div>
+      <a class="brand brand-light" href="{% url 'store:home' %}">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span><b>{{ config.name|default:"SENKAIMON REBORN" }}</b><small>TECNOLOGÍA Y GAMING</small></span>
+      </a>
+      <p class="footer-copy">{{ config.about|default:"Tecnología seleccionada, asesoría cercana y una compra clara desde el primer mensaje." }}</p>
+    </div>
+    <div>
+      <h3>Explora</h3>
+      {% for value,label in departments %}{% if value %}<a href="{% url 'store:department' value %}">{{ label }}</a>{% endif %}{% endfor %}
+      <a href="{% url 'store:recharges' %}">Recargas de juegos</a>
+      <a href="{% url 'store:offers' %}">Ofertas vigentes</a>
+    </div>
+    <div>
+      <h3>Información</h3>
+      <a href="{% url 'store:terms' %}">Términos y condiciones</a>
+      <a href="{% url 'store:warranty' %}">Garantía</a>
+      {% if config.email %}<a href="mailto:{{ config.email }}">{{ config.email }}</a>{% endif %}
+      {% if config.hours %}<p>{{ config.hours }}</p>{% endif %}
+    </div>
+    <div>
+      <h3>Atención directa</h3>
+      <p>¿Tienes dudas antes de elegir? Te ayudamos a encontrar la opción adecuada para ti.</p>
+      {% if config.whatsapp %}
+        <a class="footer-cta" target="_blank" rel="noopener" href="https://wa.me/{{ config.whatsapp }}">Hablar por WhatsApp ↗</a>
+      {% else %}
+        <p class="muted">El canal de WhatsApp se configura desde el panel.</p>
+      {% endif %}
+    </div>
   </div>
-  <div class="wrap footer-bottom"><span>© {% now "Y" %} {{ config.name|default:"SENKAIMON REBORN" }}</span><a href="{% url 'store_admin:dashboard' %}">Administración</a><span>Los pedidos se confirman manualmente por WhatsApp.</span></div>
+  <div class="wrap footer-bottom">
+    <span>© {% now "Y" %} {{ config.name|default:"SENKAIMON REBORN" }}</span>
+    <a href="{% url 'store_admin:dashboard' %}">Administración</a>
+    <span>Los pedidos se confirman manualmente por WhatsApp.</span>
+  </div>
 </footer>
-<aside class="cart-panel" id="cart-panel" aria-hidden="true">
-  <div class="cart-head"><div><span class="eyebrow">TU SELECCIÓN</span><h2>Tu bolsa</h2></div><button class="icon-button" data-close-cart aria-label="Cerrar carrito">×</button></div>
-  <ul id="cart-lines" class="cart-lines"></ul>
-  <div class="cart-checkout"><p>Subtotal estimado <strong id="cart-total">$0.00</strong></p><label>Tu nombre<input id="order-name" maxlength="100" required placeholder="¿Cómo te llamas?"></label><label>Teléfono de contacto<input id="order-phone" type="tel" maxlength="24" required placeholder="+58 412 123 4567"></label><label>Correo (opcional)<input id="order-email" type="email" maxlength="254" placeholder="nombre@correo.com"></label><label>Observaciones (opcional)<textarea id="order-note" maxlength="400" rows="2" placeholder="Detalles adicionales"></textarea></label><button class="button button-green button-full" id="checkout">Registrar pedido y continuar por WhatsApp</button><small>El pedido queda pendiente de contacto y confirmación. Enviar el mensaje no confirma existencias, pago ni compra.</small></div>
+<aside class="cart-panel" id="cart-panel" role="dialog" aria-modal="true" aria-labelledby="cart-drawer-title" aria-hidden="true">
+  <div class="cart-head">
+    <div><span class="eyebrow">SOLICITUD DE PEDIDO</span><h2 id="cart-drawer-title">Tu bolsa <small>(<span id="cart-drawer-count">0</span>)</small></h2></div>
+    <button class="icon-button" type="button" data-close-cart aria-label="Cerrar carrito">
+      <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+    </button>
+  </div>
+  <div class="cart-step-tabs" role="tablist" aria-label="Pasos del pedido">
+    <button type="button" class="cart-step-tab is-active" role="tab" aria-selected="true" data-cart-step-tab="bag">1. Productos</button>
+    <button type="button" class="cart-step-tab" role="tab" aria-selected="false" data-cart-step-tab="checkout" disabled>2. Datos y envío</button>
+  </div>
+  <div class="cart-step-bag" id="cart-step-bag">
+    <ul id="cart-lines" class="cart-lines"></ul>
+    <div class="cart-bag-footer">
+      <div class="cart-bag-subtotal">
+        <span>Subtotal estimado</span>
+        <strong id="cart-bag-subtotal">$0.00</strong>
+      </div>
+      <button type="button" class="button button-green button-full" data-cart-continue disabled>Continuar con el pedido →</button>
+    </div>
+  </div>
+  <div class="cart-success" id="cart-success" hidden>
+    <span class="eyebrow eyebrow-green">SOLICITUD REGISTRADA</span>
+    <h3>Pedido <strong id="cart-success-ref"></strong></h3>
+    <p>Tu solicitud quedó pendiente de confirmación. Continúa en WhatsApp para verificar existencias y pago.</p>
+    <div class="cart-success-actions">
+      <a class="button button-green button-full" id="cart-success-wa" href="#" target="_blank" rel="noopener noreferrer">Abrir WhatsApp ahora ↗</a>
+      <button class="button button-quiet button-full" type="button" data-cart-success-reset>Seguir explorando</button>
+    </div>
+  </div>
+  <form class="cart-checkout" id="cart-checkout-form" data-profile-carrier="{% if customer_profile %}{{ customer_profile.preferred_carrier }}{% endif %}" data-profile-agency="{% if customer_profile %}{{ customer_profile.preferred_agency }}{% endif %}" novalidate hidden>
+    <div class="cart-checkout-summary">
+      <div class="cart-checkout-total-row">
+        <span>Total estimado</span>
+        <strong id="cart-total">$0.00</strong>
+      </div>
+      {% if customer_profile and customer_profile.tier and customer_profile.tier.discount_percent > 0 %}
+      <div class="cart-tier-perk" data-tier-discount-percent="{{ customer_profile.tier.discount_percent }}" data-tier-name="{{ customer_profile.tier.name }}">
+        <span>Beneficio <b>{{ customer_profile.tier.name }}</b> (−{{ customer_profile.tier.discount_percent|floatformat:0 }}%)</span>
+        <strong id="cart-tier-savings">−$0.00</strong>
+      </div>
+      {% endif %}
+    </div>
+    <div class="cart-checkout-scroll">
+      <div class="cart-field-grid">
+        <div class="form-field">
+          <label for="order-first-name">Nombre <span aria-hidden="true">*</span></label>
+          <input id="order-first-name" name="customer_first_name" maxlength="60" required aria-required="true" autocomplete="given-name" aria-describedby="order-first-name-error" value="{% if request.user.is_authenticated %}{{ request.user.first_name|default:request.user.get_username }}{% endif %}" placeholder="Tu nombre">
+          <span class="field-error" id="order-first-name-error" role="alert"></span>
+        </div>
+        <div class="form-field">
+          <label for="order-last-name">Apellido <span aria-hidden="true">*</span></label>
+          <input id="order-last-name" name="customer_last_name" maxlength="60" required aria-required="true" autocomplete="family-name" aria-describedby="order-last-name-error" value="{% if request.user.is_authenticated %}{{ request.user.last_name }}{% endif %}" placeholder="Tu apellido">
+          <span class="field-error" id="order-last-name-error" role="alert"></span>
+        </div>
+      </div>
+      <div class="cart-field-grid">
+        <div class="form-field">
+          <label for="order-cedula">Cédula <span aria-hidden="true">*</span></label>
+          <input id="order-cedula" name="national_id" maxlength="24" required aria-required="true" aria-describedby="order-cedula-error" value="{% if customer_profile %}{{ customer_profile.national_id }}{% endif %}" placeholder="V-25123456">
+          <span class="field-error" id="order-cedula-error" role="alert"></span>
+        </div>
+        <div class="form-field">
+          <label for="order-phone">Teléfono <span aria-hidden="true">*</span></label>
+          <input id="order-phone" name="contact_phone" type="tel" inputmode="tel" maxlength="24" required aria-required="true" autocomplete="tel" aria-describedby="order-phone-error" value="{% if customer_profile %}{{ customer_profile.phone }}{% endif %}" placeholder="+58 412 123 4567">
+          <span class="field-error" id="order-phone-error" role="alert"></span>
+        </div>
+      </div>
+      <div class="form-field">
+        <label for="order-email">Correo electrónico <span aria-hidden="true">*</span></label>
+        <input id="order-email" name="contact_email" type="email" maxlength="254" required aria-required="true" autocomplete="email" spellcheck="false" aria-describedby="order-email-error" value="{% if request.user.is_authenticated %}{{ request.user.email }}{% endif %}" placeholder="nombre@correo.com">
+        <span class="field-error" id="order-email-error" role="alert"></span>
+      </div>
+      <div class="cart-profile-shipping {% if not customer_profile or not customer_profile.preferred_carrier or not customer_profile.preferred_agency %}is-missing{% endif %}">
+        <div class="cart-profile-shipping-head">
+          <span>Agencia de envío registrada</span>
+          {% if request.user.is_authenticated %}
+            <a href="{% url 'store:account' %}#account-profile-title" data-configure-shipping-link>{% if customer_profile and customer_profile.preferred_carrier and customer_profile.preferred_agency %}Cambiar en perfil →{% else %}Configurar en Mi cuenta →{% endif %}</a>
+          {% else %}
+            <a href="{% url 'store:login' %}?next={{ request.path }}" data-configure-shipping-link>Ingresar y configurar →</a>
+          {% endif %}
+        </div>
+        {% if customer_profile and customer_profile.preferred_carrier and customer_profile.preferred_agency %}
+          <div class="cart-profile-shipping-value">
+            <strong class="cart-carrier-badge">{{ customer_profile.get_preferred_carrier_display }}</strong>
+            <p>{{ customer_profile.preferred_agency }}</p>
+          </div>
+        {% elif request.user.is_authenticated %}
+          <p class="cart-profile-shipping-empty">Aún no tienes una agencia ZOOM o MRW guardada en tu perfil. Regístrala en <b>Mi cuenta</b> para completar tu pedido.</p>
+        {% else %}
+          <p class="cart-profile-shipping-empty">Inicia sesión y registra tu agencia ZOOM o MRW en tu perfil para usarla en tus pedidos.</p>
+        {% endif %}
+        <span class="field-error" id="order-shipping-profile-error" role="alert"></span>
+      </div>
+      <div class="form-field">
+        <label for="order-note">Observaciones (opcional)</label>
+        <textarea id="order-note" name="notes" maxlength="400" rows="2" placeholder="Detalles de entrega o consulta"></textarea>
+      </div>
+    </div>
+    <div class="cart-checkout-footer">
+      <div class="cart-checkout-actions">
+        <button class="button button-quiet" type="button" data-cart-back>← Bolsa</button>
+        <button class="button button-green" type="submit" id="checkout">Registrar y WhatsApp ↗</button>
+      </div>
+      <small class="cart-legal-note">El pedido queda pendiente de contacto y confirmación. Enviar el mensaje no confirma existencias, pago ni compra.</small>
+    </div>
+  </form>
 </aside>
 <dialog class="order-data-dialog" id="order-data-dialog" aria-labelledby="order-data-title">
-  <div class="order-data-heading"><div><span class="eyebrow">DATOS PARA TU PEDIDO</span><h2 id="order-data-title">Completa los datos del servicio</h2><p>Los datos se incluirán en tu solicitud y se revisarán antes de confirmar.</p></div><button class="icon-button" type="button" data-order-data-close aria-label="Cancelar">×</button></div>
-  <form id="order-data-form" autocomplete="off"><div class="order-data-fields" id="order-data-fields"></div><div class="order-data-actions"><button class="button button-quiet" type="button" data-order-data-close>Cancelar</button><button class="button button-green" type="submit">Continuar con el pedido</button></div></form>
+  <div class="order-data-heading">
+    <div><span class="eyebrow">DATOS PARA TU PEDIDO</span><h2 id="order-data-title">Completa los datos del servicio</h2><p>Los datos se incluirán en tu solicitud y se revisarán antes de confirmar.</p></div>
+    <button class="icon-button" type="button" data-order-data-close aria-label="Cancelar">
+      <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+    </button>
+  </div>
+  <form id="order-data-form" autocomplete="off">
+    <div class="order-data-fields" id="order-data-fields"></div>
+    <div class="order-data-actions">
+      <button class="button button-quiet" type="button" data-order-data-close>Cancelar</button>
+      <button class="button button-green" type="submit">Continuar con el pedido</button>
+    </div>
+  </form>
+</dialog>
+<dialog class="confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-dialog-title">
+  <div class="order-data-heading">
+    <div>
+      <span class="eyebrow">CONFIRMACIÓN</span>
+      <h2 id="confirm-dialog-title">Confirmar acción</h2>
+    </div>
+    <button class="icon-button" type="button" data-confirm-cancel aria-label="Cerrar">
+      <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+    </button>
+  </div>
+  <p class="confirm-dialog-message" id="confirm-dialog-message"></p>
+  <div class="order-data-actions">
+    <button class="button button-quiet" type="button" data-confirm-cancel>Cancelar</button>
+    <button class="button button-green" type="button" data-confirm-accept>Continuar</button>
+  </div>
 </dialog>
 <div class="scrim" data-close-cart></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-{% block scripts %}<script src="{% static 'store/site.js' %}" defer></script>{% endblock %}
+{% block scripts %}<script type="module" src="{% static 'store/dist/storefront.js' %}"></script>{% endblock %}
 </body>
 </html>

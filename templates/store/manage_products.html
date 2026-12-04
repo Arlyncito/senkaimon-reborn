@@ -25,6 +25,7 @@
     <button class="button button-dark" data-bulk-action>Aplicar acción</button>
     <a class="button button-quiet" href="{% url 'store_admin:promotions' %}">Administrar promociones</a>
   </div>
+</form>
 {% endif %}
 <div class="table-wrap"><table class="admin-table"><thead><tr>
   {% if request.user.is_superuser %}<th><input type="checkbox" aria-label="Seleccionar todos los productos de esta página" data-select-all></th>{% endif %}
@@ -43,7 +44,7 @@
       <a href="{% url 'store_admin:product_edit' product.pk %}">Editar</a>
       <a href="{% url 'store_admin:promotions' %}?producto={{ product.pk }}">Oferta</a>
       <form method="post" action="{% url 'store_admin:product_duplicate' product.pk %}">{% csrf_token %}<button>Duplicar</button></form>
-      <form method="post" action="{% url 'store_admin:product_delete' product.pk %}">{% csrf_token %}<button onclick="return confirm('¿Eliminar este producto? Si tiene historial, se archivará.')">Archivar</button></form>
+      <form method="post" action="{% url 'store_admin:product_delete' product.pk %}">{% csrf_token %}<button type="submit" data-confirm="¿Eliminar este producto? Si tiene historial, se archivará.">Archivar</button></form>
     {% else %}Consulta{% endif %}
   </td>
 </tr>{% empty %}<tr><td colspan="{% if request.user.is_superuser %}8{% else %}7{% endif %}" class="admin-empty">No hay productos que coincidan con estos filtros.</td></tr>{% endfor %}

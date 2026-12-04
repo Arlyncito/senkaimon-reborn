@@ -1,28 +1,216 @@
 {% extends "store/base.html" %}
 {% block title %}{{ game.name }} · Recargas · {{ config.name }}{% endblock %}
+{% block meta_description %}{{ game.description|default:game.name|truncatechars:155 }}{% endblock %}
+{% block og_title %}{{ game.name }} · Recargas · {{ config.name }}{% endblock %}
 {% block content %}
-<main class="wrap recharge-page recharge-detail-page">
-  <div class="breadcrumbs"><a href="{% url 'store:home' %}">Inicio</a> / <a href="{% url 'store:recharges' %}">Gaming y recargas</a> / {{ game.name }}</div>
+<main id="main-content" tabindex="-1" class="wrap recharge-page recharge-detail-page">
+  <nav class="breadcrumbs" aria-label="Ruta de navegación"><a href="{% url 'store:home' %}">Inicio</a> <span aria-hidden="true">/</span> <a href="{% url 'store:recharges' %}">Gaming y recargas</a> <span aria-hidden="true">/</span> <span aria-current="page">{{ game.name }}</span></nav>
   <section class="recharge-game-hero">
-    {% if game.image %}<img class="recharge-game-hero-image" src="{{ game.image.url }}" alt="{{ game.name }}" fetchpriority="high">{% else %}<div class="recharge-game-hero-image recharge-game-mark" aria-hidden="true">{{ game.name|slice:":1" }}</div>{% endif %}
-    <div><span class="eyebrow">RECARGAS DIGITALES</span><h1>{{ game.name }}</h1>{% if game.description %}<p>{{ game.description|linebreaksbr }}</p>{% endif %}</div>
+    {% if game.image %}
+      <img class="recharge-game-hero-image" src="{{ game.image.url }}" alt="{{ game.name }}" width="112" height="112" fetchpriority="high">
+    {% endif %}
+    <div>
+      <div class="topup-hero-badges">
+        <span class="eyebrow eyebrow-green">DIRECT TOP-UP · {{ game.region_label|default:"Global" }}</span>
+        <span class="topup-currency-pill">{{ game.currency_name }}</span>
+      </div>
+      <h1>{{ game.name }}</h1>
+      {% if game.description %}<p>{{ game.description|linebreaksbr }}</p>{% endif %}
+    </div>
   </section>
-  {% if game.instructions %}<aside class="recharge-instructions"><b>Antes de solicitar tu recarga</b><p>{{ game.instructions|linebreaksbr }}</p></aside>{% endif %}
-  <section class="recharge-packages">
-    <div class="section-heading"><div><span class="eyebrow">PAQUETES DISPONIBLES</span><h2>Elige tu paquete</h2><p>El precio y la disponibilidad corresponden a los datos actuales de la tienda.</p></div></div>
-    <div class="recharge-package-grid">
-      {% for package in packages %}
-        <article class="recharge-package-card">
-          <div class="recharge-package-card-top"><span class="eyebrow">{{ game.name }}</span><span class="availability availability-{{ package.product.availability_status.code }}">{{ package.product.availability_status.name }}</span></div>
-          <h3>{{ package.amount }}</h3>
-          {% if package.description %}<p>{{ package.description }}</p>{% elif package.product.description %}<p>{{ package.product.description }}</p>{% endif %}
-          <div class="recharge-package-price">{% if package.product.discount_percent %}<del>${{ package.product.price|floatformat:2 }}</del>{% endif %}<b>${{ package.product.current_price|floatformat:2 }}</b>{% if package.product.discount_percent %}<small>−{{ package.product.discount_percent }}%</small>{% endif %}</div>
-          <button class="button button-green button-full" data-add-cart="{{ package.product_id }}" {% if not package.product.is_available %}disabled{% endif %}>{{ package.product.is_available|yesno:"Añadir a la bolsa,No disponible" }}</button>
-        </article>
+  {% if game.instructions %}
+  <aside class="recharge-instructions">
+    <b>¿Dónde encontrar tu {{ game.user_id_label }}?</b>
+    <p>{{ game.instructions|linebreaksbr }}</p>
+  </aside>
+  {% endif %}
+
+  <section
+    class="topup-studio-grid"
+    id="topup-studio"
+    data-game-slug="{{ game.slug }}"
+    data-validate-url="{% url 'store:validate_topup_player' %}"
+    data-requires-zone="{{ game.requires_zone_id|yesno:'true,false' }}"
+    data-requires-server="{{ game.requires_server|yesno:'true,false' }}"
+    data-user-label="{{ game.user_id_label }}"
+    data-zone-label="{{ game.zone_id_label|default:'Zone ID' }}"
+  >
+    <div class="topup-steps-col">
+      <div class="topup-step-card">
+        <div class="topup-step-heading">
+          <span class="topup-step-num">1</span>
+          <div>
+            <h2>Datos del Jugador</h2>
+            <p>Ingresa tu cuenta exacta y verifícala antes de seleccionar tu paquete.</p>
+          </div>
+        </div>
+        <div class="topup-player-inputs {% if game.requires_zone_id or game.requires_server %}has-zone{% endif %}">
+          <div class="form-field">
+            <label for="topup-user-id">{{ game.user_id_label }} <span aria-hidden="true">*</span></label>
+            <input id="topup-user-id" type="text" maxlength="80" autocomplete="off" placeholder="Ingresa tu {{ game.user_id_label }}">
+          </div>
+          {% if game.requires_zone_id %}
+          <div class="form-field">
+            <label for="topup-zone-id">{{ game.zone_id_label|default:"Zone ID" }} <span aria-hidden="true">*</span></label>
+            <input id="topup-zone-id" type="text" maxlength="40" autocomplete="off" placeholder="Ej. 1234">
+          </div>
+          {% elif game.requires_server %}
+          <div class="form-field">
+            <label for="topup-server">{{ game.zone_id_label|default:"Servidor" }} <span aria-hidden="true">*</span></label>
+            <select id="topup-server">
+              <option value="">Selecciona tu servidor</option>
+              {% for srv in game.server_options %}
+              <option value="{{ srv }}">{{ srv }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% endif %}
+          <div class="topup-verify-action">
+            <button type="button" class="button button-green" id="topup-verify-btn">Verificar ID</button>
+          </div>
+        </div>
+        <div class="topup-verify-result" id="topup-verify-result" role="status" aria-live="polite" hidden></div>
+      </div>
+
+      <div class="topup-step-card">
+        <div class="topup-step-heading">
+          <span class="topup-step-num">2</span>
+          <div>
+            <h2>Selecciona tu Paquete</h2>
+            <p>Precios finales en USD con acreditación directa a tu cuenta verificada.</p>
+          </div>
+        </div>
+        <div class="topup-package-grid">
+          {% for package in packages %}
+          <button
+            type="button"
+            class="topup-package-card"
+            data-topup-package="{{ package.product_id }}"
+            data-package-name="{{ package.amount }}"
+            data-package-bonus="{{ package.bonus_amount }}"
+            data-package-price="{{ package.product.current_price|stringformat:'f' }}"
+            aria-pressed="false"
+            {% if not package.product.is_available %}disabled{% endif %}
+          >
+            <span class="topup-pkg-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="6 3 18 3 22 9 12 21 2 9"/><path d="M2 9h20M12 3v18"/></svg>
+            </span>
+            <span class="topup-pkg-copy">
+              <b>{{ package.amount }}</b>
+              {% if package.bonus_amount %}<small class="topup-pkg-bonus">{{ package.bonus_amount }}</small>{% elif package.description %}<small>{{ package.description }}</small>{% endif %}
+            </span>
+            <span class="topup-pkg-price">${{ package.product.current_price|floatformat:2 }}</span>
+          </button>
+          {% empty %}
+          <div class="recharge-empty"><h2>Paquetes temporalmente no disponibles</h2><p>La tienda aún no tiene paquetes publicados para este juego.</p></div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <aside class="topup-summary-aside" aria-label="Resumen del pedido">
+      <div class="topup-summary-card">
+        <div class="topup-summary-head">
+          {% if game.image %}<img src="{{ game.image.url }}" alt="" width="44" height="44">{% endif %}
+          <div>
+            <span class="eyebrow eyebrow-green">PASO 3 · RESUMEN</span>
+            <h3>{{ game.name }}</h3>
+          </div>
+        </div>
+        <div class="topup-summary-rows">
+          <div class="topup-summary-row">
+            <span>Paquete</span>
+            <strong id="topup-summary-package">Selecciona un paquete</strong>
+          </div>
+          <div class="topup-summary-row">
+            <span>Cantidad</span>
+            <div class="topup-qty-stepper">
+              <button type="button" id="topup-qty-dec" aria-label="Disminuir cantidad">−</button>
+              <span id="topup-qty-value">1</span>
+              <button type="button" id="topup-qty-inc" aria-label="Aumentar cantidad">+</button>
+            </div>
+          </div>
+          <div class="topup-summary-row">
+            <span>Jugador</span>
+            <b id="topup-summary-player">Ingresa y verifica tu ID</b>
+          </div>
+        </div>
+        <div class="topup-summary-total">
+          <span>Total a pagar</span>
+          <strong id="topup-summary-total">$0.00</strong>
+        </div>
+        <button type="button" class="button button-green button-full" id="topup-add-cart" disabled>Añadir a la bolsa y confirmar →</button>
+      </div>
+    </aside>
+  </section>
+
+  <section class="product-reviews" id="opiniones">
+    <div class="product-reviews-heading">
+      <div><span class="eyebrow">OPINIONES DE {{ game.name|upper }}</span><h2>Experiencias de recarga</h2><p>Solo se muestran opiniones aprobadas de este juego.</p></div>
+      <div class="review-score">
+        {% if review_count %}
+          <b>{{ review_average|floatformat:1 }}</b>
+          {% include "store/partials/_review_stars.html" with rating=review_average|floatformat:"0"|add:"0" %}
+          <small>{{ review_count }} opinión{{ review_count|pluralize }}</small>
+        {% else %}
+          <b>—</b><small>Aún no hay opiniones</small>
+        {% endif %}
+      </div>
+    </div>
+    <div class="product-review-grid">
+      {% for review in reviews %}
+      <article class="product-review-card">
+        {% include "store/partials/_review_stars.html" with rating=review.rating %}
+        {% if review.title %}<h3>{{ review.title }}</h3>{% endif %}
+        <p>{{ review.body|linebreaksbr }}</p>
+        <div class="review-author"><b>{{ review.name }}</b>{% if review.purchase_verified %}<span class="verified-badge">Compra verificada</span>{% endif %}</div>
+        <small>{{ review.product.name }} · {{ review.created_at|date:"d/m/Y" }}</small>
+      </article>
       {% empty %}
-        <div class="recharge-empty"><h2>Paquetes temporalmente no disponibles</h2><p>La tienda aún no tiene paquetes publicados para este juego.</p></div>
+      <p class="review-empty">Sé la primera persona en compartir una experiencia sobre recargas de {{ game.name }}.</p>
       {% endfor %}
     </div>
+    {% if review_form %}
+    <details class="review-form">
+      <summary>Escribir una opinión sobre {{ game.name }}</summary>
+      <form method="post" action="{% url 'store:create_review' %}" enctype="multipart/form-data" id="review-form" novalidate>
+        {% csrf_token %}{{ review_form.product }}
+        <div class="form-field">
+          <label for="review-name">Tu nombre <span aria-hidden="true">*</span></label>
+          <input id="review-name" name="name" required aria-required="true" maxlength="60" autocomplete="name" aria-describedby="review-name-error">
+          <span class="field-error" id="review-name-error" role="alert"></span>
+        </div>
+        <div class="form-field">
+          <label for="review-rating">Calificación <span aria-hidden="true">*</span></label>
+          <select id="review-rating" name="rating" required aria-required="true" aria-describedby="review-rating-error">
+            <option value="">Elige una calificación</option>
+            <option value="5">5 · Excelente</option>
+            <option value="4">4 · Muy buena</option>
+            <option value="3">3 · Buena</option>
+            <option value="2">2 · Regular</option>
+            <option value="1">1 · Mala</option>
+          </select>
+          <span class="field-error" id="review-rating-error" role="alert"></span>
+        </div>
+        <div class="form-field form-field-full">
+          <label for="review-title">Título (opcional)</label>
+          <input id="review-title" name="title" maxlength="120" placeholder="Resume tu experiencia">
+        </div>
+        <div class="form-field form-field-full">
+          <div class="field-label-row">
+            <label for="review-body">Tu opinión <span aria-hidden="true">*</span></label>
+            <small class="field-counter" id="review-body-count">0 / 1000</small>
+          </div>
+          <textarea id="review-body" name="body" required aria-required="true" minlength="10" maxlength="1000" rows="4" aria-describedby="review-body-help review-body-error" placeholder="Cuéntanos cómo fue tu recarga (mínimo 10 caracteres)."></textarea>
+          <small id="review-body-help" class="field-help">Mínimo 10 caracteres. Se publicará tras aprobación.</small>
+          <span class="field-error" id="review-body-error" role="alert"></span>
+        </div>
+        <label class="honeypot-field" aria-hidden="true">Deja vacío<input name="website" tabindex="-1" autocomplete="off"></label>
+        <button class="button button-dark" type="submit">Enviar para revisión</button>
+        <p class="form-feedback" role="status" aria-live="polite"></p>
+      </form>
+    </details>
+    {% endif %}
   </section>
 </main>
 {{ product_payload|json_script:"component-data" }}

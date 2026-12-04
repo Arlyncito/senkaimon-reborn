@@ -4,46 +4,116 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#151a15">
+  <meta name="theme-color" content="#0d100e">
+  <meta name="robots" content="noindex,nofollow">
+  <link rel="icon" href="{% static 'store/favicon.svg' %}" type="image/svg+xml">
   <title>{% block title %}Panel · SENKAIMON{% endblock %}</title>
-  <link rel="stylesheet" href="{% static 'store/site.css' %}">
-  <script src="{% static 'store/admin.js' %}" defer></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'store/dist/admin.css' %}">
+  <script type="module" src="{% static 'store/dist/admin.js' %}"></script>
 </head>
 <body class="admin-body">
 <a class="admin-skip-link" href="#admin-main-content">Saltar al contenido</a>
 <div class="admin-shell">
   <aside class="admin-sidebar" id="admin-navigation">
     <a class="brand brand-light" href="{% url 'store_admin:dashboard' %}">
-      <span class="brand-mark">S</span><span><b>SENKAIMON</b><small>CONTROL CENTER</small></span>
+      <span class="brand-mark" aria-hidden="true">S</span><span><b>SENKAIMON</b><small>CONTROL CENTER</small></span>
     </a>
     <span class="admin-label">MENÚ PRINCIPAL</span>
     <nav aria-label="Navegación administrativa">
-      <a href="{% url 'store_admin:dashboard' %}" {% if request.resolver_match.url_name == "dashboard" %}aria-current="page"{% endif %}>⌂ <span>Resumen</span></a>
-      <a href="{% url 'store_admin:products' %}" {% if request.resolver_match.url_name == "products" %}aria-current="page"{% endif %}>▦ <span>Productos</span></a>
-      {% if request.user.is_superuser %}
-        <a href="{% url 'store_admin:categories' %}" {% if request.resolver_match.url_name == "categories" %}aria-current="page"{% endif %}>◇ <span>Categorías</span></a>
-        <a href="{% url 'admin:store_categoryspecification_changelist' %}">⌗ <span>Campos técnicos</span></a>
-        <a href="{% url 'store_admin:recharge_games' %}" {% if request.resolver_match.url_name == "recharge_games" or request.resolver_match.url_name == "recharge_game_edit" or request.resolver_match.url_name == "recharge_game_create" %}aria-current="page"{% endif %}>◈ <span>Juegos y recargas</span></a>
-        <a href="{% url 'store_admin:promotions' %}" {% if request.resolver_match.url_name == "promotions" %}aria-current="page"{% endif %}>％ <span>Promociones</span></a>
-        <a href="{% url 'store_admin:roles' %}" {% if request.resolver_match.url_name == "roles" %}aria-current="page"{% endif %}>♙ <span>Roles del equipo</span></a>
-      {% endif %}
-      {% if "orders" in request.admin_role_keys %}
-        <a href="{% url 'store_admin:orders' %}" {% if request.resolver_match.url_name == "orders" or request.resolver_match.url_name == "order_detail" %}aria-current="page"{% endif %}>↗ <span>Pedidos</span></a>
-        <a href="{% url 'store_admin:customers' %}" {% if request.resolver_match.url_name == "customers" or request.resolver_match.url_name == "customer_detail" %}aria-current="page"{% endif %}>♧ <span>Clientes</span></a>
-      {% endif %}
+      <span class="admin-nav-group-label">RESUMEN</span>
+      <a href="{% url 'store_admin:dashboard' %}" {% if request.resolver_match.url_name == "dashboard" %}aria-current="page"{% endif %}>
+        <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+        <span>Panel general</span>
+      </a>
       {% if "inventory" in request.admin_role_keys or "orders" in request.admin_role_keys %}
-        <a href="{% url 'store_admin:reports' %}" {% if request.resolver_match.url_name == "reports" %}aria-current="page"{% endif %}>▥ <span>Reportes</span></a>
+        <a href="{% url 'store_admin:reports' %}" {% if request.resolver_match.url_name == "reports" %}aria-current="page"{% endif %}>
+          <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+          <span>Reportes</span>
+        </a>
       {% endif %}
-      {% if "inventory" in request.admin_role_keys %}
-        <a href="{% url 'store_admin:inventory' %}" {% if request.resolver_match.url_name == "inventory" %}aria-current="page"{% endif %}>▤ <span>Inventario</span></a>
-        <a href="{% url 'store_admin:inventory_movements' %}" {% if request.resolver_match.url_name == "inventory_movements" %}aria-current="page"{% endif %}>↻ <span>Movimientos</span></a>
+
+      <span class="admin-nav-group-label">VENTAS Y CLIENTES</span>
+      {% if "orders" in request.admin_role_keys %}
+        <a href="{% url 'store_admin:orders' %}" {% if request.resolver_match.url_name == "orders" or request.resolver_match.url_name == "order_detail" %}aria-current="page"{% endif %}>
+          <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span>Pedidos</span>
+        </a>
+        <a href="{% url 'store_admin:customers' %}" {% if request.resolver_match.url_name == "customers" or request.resolver_match.url_name == "customer_detail" %}aria-current="page"{% endif %}>
+          <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span>Clientes</span>
+        </a>
+      {% endif %}
+      {% if request.user.is_superuser %}
+        <a href="{% url 'store_admin:tiers' %}" {% if request.resolver_match.url_name == "tiers" %}aria-current="page"{% endif %}>
+          <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+          <span>Niveles de clientes</span>
+        </a>
       {% endif %}
       {% if "reviews" in request.admin_role_keys %}
-        <a href="{% url 'store_admin:reviews' %}" {% if request.resolver_match.url_name == "reviews" %}aria-current="page"{% endif %}>☆ <span>Referencias</span></a>
-        {% if request.user.is_superuser %}<a href="{% url 'admin:store_reviewmoderationevent_changelist' %}">◷ <span>Historial de moderación</span></a>{% endif %}
+        <a href="{% url 'store_admin:reviews' %}" {% if request.resolver_match.url_name == "reviews" %}aria-current="page"{% endif %}>
+          <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span>Referencias</span>
+        </a>
       {% endif %}
-      <a href="{% url 'store_admin:notifications' %}" {% if request.resolver_match.url_name == "notifications" %}aria-current="page"{% endif %}>♢ <span>Notificaciones</span></a>
-      {% if request.user.is_superuser %}<a href="{% url 'store_admin:settings' %}" {% if request.resolver_match.url_name == "settings" %}aria-current="page"{% endif %}>⚙ <span>Contenido y ajustes</span></a>{% endif %}
+
+      <span class="admin-nav-group-label">CATÁLOGO E INVENTARIO</span>
+      <a href="{% url 'store_admin:products' %}" {% if request.resolver_match.url_name == "products" %}aria-current="page"{% endif %}>
+        <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+        <span>Productos</span>
+      </a>
+      {% if request.user.is_superuser %}
+        <a href="{% url 'store_admin:categories' %}" {% if request.resolver_match.url_name == "categories" %}aria-current="page"{% endif %}>
+          <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
+          <span>Categorías</span>
+        </a>
+        <a href="{% url 'store_admin:recharge_games' %}" {% if request.resolver_match.url_name == "recharge_games" or request.resolver_match.url_name == "recharge_game_edit" or request.resolver_match.url_name == "recharge_game_create" %}aria-current="page"{% endif %}>
+          <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="6" x2="10" y1="12" y2="12"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="15" x2="15.01" y1="13" y2="13"/><line x1="18" x2="18.01" y1="11" y2="11"/><rect width="20" height="12" x="2" y="6" rx="2"/></svg>
+          <span>Juegos y recargas</span>
+        </a>
+        <a href="{% url 'store_admin:promotions' %}" {% if request.resolver_match.url_name == "promotions" %}aria-current="page"{% endif %}>
+          <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+          <span>Promociones</span>
+        </a>
+      {% endif %}
+      {% if "inventory" in request.admin_role_keys %}
+        <a href="{% url 'store_admin:inventory' %}" {% if request.resolver_match.url_name == "inventory" %}aria-current="page"{% endif %}>
+          <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="M12 12v10"/></svg>
+          <span>Inventario</span>
+        </a>
+        <a href="{% url 'store_admin:inventory_movements' %}" {% if request.resolver_match.url_name == "inventory_movements" %}aria-current="page"{% endif %}>
+          <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          <span>Movimientos</span>
+        </a>
+      {% endif %}
+
+      <span class="admin-nav-group-label">SISTEMA</span>
+      <a href="{% url 'store_admin:notifications' %}" {% if request.resolver_match.url_name == "notifications" %}aria-current="page"{% endif %}>
+        <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        <span>Notificaciones</span>
+      </a>
+      {% if request.user.is_superuser %}
+        <a href="{% url 'store_admin:roles' %}" {% if request.resolver_match.url_name == "roles" %}aria-current="page"{% endif %}>
+          <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Roles del equipo</span>
+        </a>
+        <a href="{% url 'store_admin:settings' %}" {% if request.resolver_match.url_name == "settings" %}aria-current="page"{% endif %}>
+          <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>Contenido y ajustes</span>
+        </a>
+        <a href="{% url 'admin:store_categoryspecification_changelist' %}">
+          <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>
+          <span>Campos técnicos</span>
+        </a>
+        {% if "reviews" in request.admin_role_keys %}
+          <a href="{% url 'admin:store_reviewmoderationevent_changelist' %}">
+            <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span>Historial de moderación</span>
+          </a>
+        {% endif %}
+      {% endif %}
     </nav>
     <div class="admin-sidebar-bottom">
       <a href="{% url 'store:home' %}">← Ver tienda</a>
@@ -53,22 +123,45 @@
   <button class="admin-nav-backdrop" type="button" aria-label="Cerrar menú" data-admin-menu-close hidden></button>
   <div class="admin-main">
     <header class="admin-topbar">
-      <button class="admin-menu-toggle" type="button" aria-controls="admin-navigation" aria-expanded="false" data-admin-menu-toggle>☰ <span>Menú</span></button>
+      <button class="admin-menu-toggle" type="button" aria-controls="admin-navigation" aria-expanded="false" data-admin-menu-toggle>
+        <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+        <span>Menú</span>
+      </button>
       <div class="admin-topbar-title"><span class="eyebrow">ESPACIO DE TRABAJO</span><b>Panel de administración</b></div>
       <div class="admin-topbar-tools">
         <form class="admin-global-search" action="{% url 'store_admin:search' %}" method="get" role="search">
           <label class="sr-only" for="admin-global-query">Buscar en administración</label>
           <input id="admin-global-query" name="q" value="{% if request.resolver_match.url_name == 'search' %}{{ request.GET.q }}{% endif %}" placeholder="Buscar en el panel" minlength="2">
-          <button type="submit" aria-label="Buscar">⌕</button>
+          <button type="submit" aria-label="Buscar">
+            <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          </button>
         </form>
-        <div class="admin-user"><span>{{ request.user.get_username }}</span><form method="post" action="{% url 'admin:logout' %}">{% csrf_token %}<button>Salir</button></form></div>
+        <div class="admin-user">
+          <span>{{ request.user.get_username }}</span>
+          <form method="post" action="{% url 'admin:logout' %}">{% csrf_token %}<button type="submit">Salir</button></form>
+        </div>
       </div>
     </header>
     <main class="admin-content" id="admin-main-content" tabindex="-1">
-      {% if messages %}{% for message in messages %}<div class="message {{ message.tags }}" role="status">{{ message }}</div>{% endfor %}{% endif %}
+      {% if messages %}{% for message in messages %}<div class="message {{ message.tags }}" role="{% if 'error' in message.tags or 'warning' in message.tags %}alert{% else %}status{% endif %}"><span class="message-body">{{ message }}</span><button type="button" class="message-close" data-dismiss-message aria-label="Cerrar aviso">×</button></div>{% endfor %}{% endif %}
       {% block admin_content %}{% endblock %}
     </main>
   </div>
 </div>
+<dialog class="confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-dialog-title">
+  <div class="order-data-heading">
+    <div>
+      <span class="eyebrow">CONFIRMACIÓN</span>
+      <h2 id="confirm-dialog-title">Confirmar acción</h2>
+    </div>
+    <button class="icon-button" type="button" data-confirm-cancel aria-label="Cerrar">×</button>
+  </div>
+  <p class="confirm-dialog-message" id="confirm-dialog-message"></p>
+  <div class="order-data-actions">
+    <button class="button button-quiet" type="button" data-confirm-cancel>Cancelar</button>
+    <button class="button button-danger" type="button" data-confirm-accept>Confirmar</button>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

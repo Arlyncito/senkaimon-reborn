@@ -1,0 +1,116 @@
+{% extends "store/base.html" %}
+{% block title %}Configurador PC Studio · {{ config.name }}{% endblock %}
+{% block meta_description %}Arma tu PC por componentes en {{ config.name }} con validación técnica de compatibilidad, consumo eléctrico y precios en vivo.{% endblock %}
+{% block content %}
+<main id="main-content" tabindex="-1" class="builder-page">
+  <section class="builder-page-hero">
+    <div class="wrap builder-page-hero-inner">
+      <div>
+        <nav class="breadcrumbs" aria-label="Ruta de navegación">
+          <a href="{% url 'store:home' %}">Inicio</a>
+          <span aria-hidden="true">/</span>
+          <a href="{% url 'store:department' 'components' %}">Componentes</a>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">Configurador PC</span>
+        </nav>
+        <span class="eyebrow eyebrow-green">STUDIO DE ENSAMBLAJE · VALIDACIÓN EN VIVO</span>
+        <h1>Arma tu estación pieza por pieza</h1>
+        <p>Elige componentes con existencias reales, verifica compatibilidad de socket, memoria y energía estimada, y envía tu lista directa a la bolsa.</p>
+      </div>
+      <div class="builder-hero-badges">
+        <div class="builder-hero-stat">
+          <small>MOTOR TÉCNICO</small>
+          <b>Socket · RAM · GPU · PSU</b>
+        </div>
+        <div class="builder-hero-stat">
+          <small>ENVÍO PROTEGIDO</small>
+          <b>ZOOM / MRW Nacional</b>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section
+    class="wrap builder-studio"
+    id="builder-root"
+    data-builder-root="true"
+    data-catalog-url="{% url 'store:component_catalog' %}"
+    data-summary-url="{% url 'store:configurator_summary' %}"
+    data-auto-open="true"
+    aria-label="Configurador de PC"
+  >
+    <div class="builder-studio-main">
+      <div class="builder-section-bar">
+        <div>
+          <span class="eyebrow">PASO 1 · SELECCIÓN DE HARDWARE</span>
+          <h2>Componentes disponibles</h2>
+        </div>
+        <div class="builder-toolbar-actions">
+          <button class="button button-quiet" type="button" id="builder-save">Guardar</button>
+          <button class="button button-quiet" type="button" id="builder-load">Cargar</button>
+          <button class="button button-quiet" type="button" id="builder-share">Compartir</button>
+          <button class="button button-quiet" type="button" id="builder-clear">Limpiar</button>
+        </div>
+      </div>
+      <div id="builder-slots" class="builder-slots-grid"></div>
+    </div>
+
+    <aside class="builder-studio-aside" aria-label="Telemetría y resumen del ensamble">
+      <div class="builder-telemetry-card">
+        <div class="builder-card-head">
+          <span class="eyebrow eyebrow-green">CHASSIS BLUEPRINT</span>
+          <span class="pc-tower-led" aria-hidden="true"></span>
+        </div>
+        <div class="pc-tower">
+          <div class="pc-tower-window">
+            <div class="pc-tower-layer" data-tower-slot="cpu"><span>CPU</span><b>Sin elegir</b></div>
+            <div class="pc-tower-layer" data-tower-slot="motherboard"><span>MOBO</span><b>Sin elegir</b></div>
+            <div class="pc-tower-layer" data-tower-slot="ram"><span>RAM</span><b>Sin elegir</b></div>
+            <div class="pc-tower-layer" data-tower-slot="gpu"><span>GPU</span><b>Sin elegir</b></div>
+            <div class="pc-tower-layer" data-tower-slot="storage"><span>NVMe</span><b>Sin elegir</b></div>
+            <div class="pc-tower-layer" data-tower-slot="cooling"><span>COOL</span><b>Sin elegir</b></div>
+            <div class="pc-tower-layer" data-tower-slot="psu"><span>PSU</span><b>Sin elegir</b></div>
+            <div class="pc-tower-layer" data-tower-slot="case"><span>CASE</span><b>Sin elegir</b></div>
+          </div>
+        </div>
+
+        <div class="builder-power-panel">
+          <div class="builder-power-row">
+            <span>Consumo estimado</span>
+            <b id="builder-power">—</b>
+          </div>
+          <div class="builder-power-row">
+            <span>Fuente recomendada</span>
+            <b id="builder-recommended-power">—</b>
+          </div>
+          <div class="builder-power-row">
+            <span>Margen técnico</span>
+            <small id="builder-headroom">Sin consumo calculado</small>
+          </div>
+          <progress class="builder-power-meter" id="builder-power-meter" max="1000" value="0" aria-label="Carga estimada de energía en watts"></progress>
+        </div>
+
+        <div id="builder-compatibility-status" class="compatibility-status" role="status">Selecciona componentes para comprobar compatibilidad.</div>
+
+        <details class="builder-checks-accordion" id="builder-checks-accordion" open>
+          <summary>Verificaciones de compatibilidad</summary>
+          <div id="builder-warnings" class="builder-warnings"></div>
+        </details>
+
+        <div class="builder-summary-list" id="builder-summary-items">
+          <p class="builder-summary-empty">Selecciona componentes para ver el desglose.</p>
+        </div>
+
+        <div class="builder-sticky-total">
+          <div>
+            <span>Inversión estimada</span>
+            <strong id="builder-total">$0.00</strong>
+          </div>
+          <button class="button button-green button-full" type="button" id="builder-cart">Añadir configuración a la bolsa →</button>
+        </div>
+      </div>
+    </aside>
+  </section>
+</main>
+{{ product_payload|json_script:"component-data" }}
+{% endblock %}

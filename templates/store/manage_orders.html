@@ -9,17 +9,17 @@
   <article><span>Completados</span><b>{{ counts.completed }}</b><small>No incluye pendientes</small></article>
   <article><span>Cancelados</span><b>{{ counts.cancelled }}</b><small>No son ventas</small></article>
 </div>
-{% if filter_errors %}<div class="filter-error-list" role="alert">{% for error in filter_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+{% include "store/partials/_filter_errors.html" with errors=filter_errors %}
 <form class="admin-search order-filters" method="get">
-  <input name="q" value="{{ search }}" placeholder="Pedido, cliente o contacto">
-  <select name="status"><option value="">Todos los estados</option>{% for value,label in status_choices %}<option value="{{ value }}" {% if value == selected_status %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-  <select name="departamento"><option value="">Todos los departamentos</option>{% for item in departments %}<option value="{{ item.code }}" {% if item.code == selected_department %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select>
-  <label>Desde <input type="date" name="desde" value="{{ date_from }}"></label>
-  <label>Hasta <input type="date" name="hasta" value="{{ date_to }}"></label>
-  <label>Importe mínimo <input type="number" min="0" step="0.01" name="min_total" value="{{ minimum_total }}"></label>
-  <label>Importe máximo <input type="number" min="0" step="0.01" name="max_total" value="{{ maximum_total }}"></label>
-  <button class="button button-dark">Filtrar</button>
-  <button class="button button-quiet" name="export" value="csv">Descargar CSV</button>
+  <label for="ord-q">Buscar<input id="ord-q" name="q" value="{{ search }}" placeholder="Pedido, cliente o contacto"></label>
+  <label for="ord-status">Estado<select id="ord-status" name="status"><option value="">Todos los estados</option>{% for value,label in status_choices %}<option value="{{ value }}" {% if value == selected_status %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label for="ord-dept">Departamento<select id="ord-dept" name="departamento"><option value="">Todos los departamentos</option>{% for item in departments %}<option value="{{ item.code }}" {% if item.code == selected_department %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+  <label for="ord-from">Desde <input id="ord-from" type="date" name="desde" value="{{ date_from }}"></label>
+  <label for="ord-to">Hasta <input id="ord-to" type="date" name="hasta" value="{{ date_to }}"></label>
+  <label for="ord-min">Importe mínimo <input id="ord-min" type="number" min="0" step="0.01" name="min_total" value="{{ minimum_total }}"></label>
+  <label for="ord-max">Importe máximo <input id="ord-max" type="number" min="0" step="0.01" name="max_total" value="{{ maximum_total }}"></label>
+  <button class="button button-dark" type="submit">Filtrar</button>
+  <button class="button button-quiet" type="submit" name="export" value="csv">Descargar CSV</button>
 </form>
 <div class="order-list">{% for order in orders %}
   <article class="order-admin-card">

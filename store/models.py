@@ -112,6 +112,9 @@ class Category(models.Model):
 
     class Meta:
         ordering = ("position", "name")
+        indexes = [
+            models.Index(fields=("active", "department", "position"), name="cat_act_dept_pos_idx"),
+        ]
         verbose_name = "categoría"
         verbose_name_plural = "categorías"
 
@@ -275,6 +278,13 @@ class Product(models.Model):
 
     class Meta:
         ordering = ("-featured", "name")
+        indexes = [
+            models.Index(fields=("active", "department", "category"), name="prod_act_dept_cat_idx"),
+            models.Index(fields=("active", "featured", "name"), name="prod_act_feat_name_idx"),
+            models.Index(fields=("active", "-created_at"), name="prod_act_created_idx"),
+            models.Index(fields=("brand",), name="prod_brand_idx"),
+            models.Index(fields=("inventory_mode", "stock_quantity"), name="prod_inv_stock_idx"),
+        ]
         verbose_name = "producto"
         verbose_name_plural = "productos"
 
@@ -404,6 +414,13 @@ class RechargeGame(models.Model):
     description = models.TextField("descripción", blank=True)
     instructions = models.TextField("instrucciones de compra", blank=True)
     image = models.ImageField("imagen", upload_to="recharge-games/", blank=True)
+    requires_zone_id = models.BooleanField("requiere Zone ID", default=False)
+    requires_server = models.BooleanField("requiere servidor", default=False)
+    server_options = models.JSONField("opciones de servidor", default=list, blank=True)
+    user_id_label = models.CharField("etiqueta de ID", max_length=60, default="Player ID")
+    zone_id_label = models.CharField("etiqueta de Zone ID / Servidor", max_length=60, default="Zone ID")
+    currency_name = models.CharField("moneda del juego", max_length=60, default="Diamantes")
+    region_label = models.CharField("región", max_length=40, default="Global")
     active = models.BooleanField("disponible", default=True)
     featured = models.BooleanField("destacado", default=False)
     position = models.PositiveSmallIntegerField("orden", default=0)
@@ -412,6 +429,9 @@ class RechargeGame(models.Model):
 
     class Meta:
         ordering = ("-featured", "position", "name")
+        indexes = [
+            models.Index(fields=("active", "-featured", "position"), name="rgame_act_feat_pos_idx"),
+        ]
         verbose_name = "juego de recarga"
         verbose_name_plural = "juegos de recarga"
 
@@ -478,6 +498,14 @@ class RechargeGameField(models.Model):
 
 
 class RechargePackage(models.Model):
+    PROVIDER_CHOICES = (
+        ("mock", "Mock (Simulación local)"),
+        ("smileone", "SmileOne"),
+        ("moogold", "MooGold"),
+        ("reloadly", "Reloadly"),
+        ("manual", "Manual (operador)"),
+    )
+
     game = models.ForeignKey(
         RechargeGame, verbose_name="juego", on_delete=models.CASCADE,
         related_name="packages",
@@ -487,7 +515,12 @@ class RechargePackage(models.Model):
         related_name="recharge_package",
     )
     amount = models.CharField("cantidad incluida", max_length=100)
+    bonus_amount = models.CharField("bono extra", max_length=60, blank=True)
     description = models.CharField("descripción", max_length=180, blank=True)
+    provider_code = models.CharField(
+        "proveedor", max_length=24, choices=PROVIDER_CHOICES, default="mock"
+    )
+    provider_sku = models.CharField("SKU de proveedor", max_length=120, blank=True)
     active = models.BooleanField("disponible", default=True)
     position = models.PositiveSmallIntegerField("orden", default=0)
 
@@ -508,6 +541,10 @@ class RechargePackage(models.Model):
 
 
 class StoreSettings(models.Model):
+    class HeroVisualMode(models.TextChoices):
+        THREE_D = "3d", "Render 3D interactivo"
+        PHOTO = "photo", "Fotografía de portada"
+
     name = models.CharField("nombre de la tienda", max_length=100, default="SENKAIMON REBORN")
     whatsapp = models.CharField("WhatsApp (código de país + número)", max_length=18, default="")
     email = models.EmailField("correo", blank=True)
@@ -519,6 +556,18 @@ class StoreSettings(models.Model):
     hero_text = models.CharField(
         "texto de portada", max_length=260,
         default="Componentes, periféricos y experiencias digitales. Elige con calma; confirma tu compra directamente por WhatsApp.",
+    )
+    hero_visual_mode = models.CharField(
+        "visual principal de portada",
+        max_length=12,
+        choices=HeroVisualMode.choices,
+        default=HeroVisualMode.THREE_D,
+    )
+    hero_image = models.ImageField(
+        "fotografía de portada",
+        upload_to="settings/hero/",
+        blank=True,
+        null=True,
     )
     about = models.TextField("sobre nosotros", blank=True)
     terms = models.TextField(
@@ -544,27 +593,70 @@ class StoreSettings(models.Model):
 
 
 class Order(models.Model):
+    class ShippingCarrier(models.TextChoices):
+        ZOOM = "zoom", "ZOOM"
+        MRW = "mrw", "MRW"
+
     class Status(models.TextChoices):
         PENDING_CONTACT = "pending_contact", "Pendiente de contacto"
         UNDER_REVIEW = "under_review", "En revisión"
         WAITING_CONFIRMATION = "waiting_confirmation", "Esperando confirmación"
+        PAID = "paid", "Pagado"
         CONFIRMED = "confirmed", "Confirmado"
         PREPARING = "preparing", "En preparación"
         IN_PROCESS = "in_process", "En proceso"
         COMPLETED = "completed", "Completado"
         CANCELLED = "cancelled", "Cancelado"
 
+    class FulfillmentStatus(models.TextChoices):
+        PENDING = "PENDING", "Pendiente"
+        PROCESSING = "PROCESSING", "Procesando"
+        DELIVERED = "DELIVERED", "Entregado"
+        FAILED = "FAILED", "Fallido"
+        MANUAL = "MANUAL", "Manual"
+
     reference = models.CharField("referencia", max_length=24, unique=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="cuenta de cliente",
+        on_delete=models.SET_NULL, related_name="orders",
+        null=True, blank=True,
+    )
     customer = models.CharField("cliente", max_length=100, blank=True)
+    customer_first_name = models.CharField("nombre", max_length=60, blank=True)
+    customer_last_name = models.CharField("apellido", max_length=60, blank=True)
+    national_id = models.CharField("cédula de identidad", max_length=24, blank=True)
     contact_phone = models.CharField("teléfono de contacto", max_length=24, blank=True)
     contact_email = models.EmailField("correo de contacto", blank=True)
+    shipping_carrier = models.CharField(
+        "empresa de envío",
+        max_length=16,
+        choices=ShippingCarrier.choices,
+        blank=True,
+    )
+    shipping_agency = models.CharField("dirección de agencia", max_length=240, blank=True)
     notes = models.CharField("notas", max_length=400, blank=True)
     items = models.JSONField("artículos", default=list)
     subtotal = models.DecimalField("subtotal histórico", max_digits=10, decimal_places=2, default=Decimal("0"))
     discount_total = models.DecimalField("descuentos históricos", max_digits=10, decimal_places=2, default=Decimal("0"))
+    tier_code = models.CharField("código de nivel", max_length=24, blank=True)
+    tier_name = models.CharField("nivel aplicado", max_length=60, blank=True)
+    tier_discount_total = models.DecimalField(
+        "descuento por nivel", max_digits=10, decimal_places=2, default=Decimal("0")
+    )
     total = models.DecimalField("total consultado", max_digits=10, decimal_places=2)
     inventory_deducted = models.BooleanField("inventario descontado", default=False)
     client_token = models.UUIDField("clave idempotente del cliente", unique=True, null=True, blank=True)
+    player_user_id = models.CharField("ID de jugador", max_length=80, blank=True)
+    player_zone_id = models.CharField("Zone ID / Servidor", max_length=80, blank=True)
+    player_nickname = models.CharField("nickname verificado", max_length=100, blank=True)
+    provider_tx_id = models.CharField("ID de transacción proveedor", max_length=120, blank=True)
+    fulfillment_status = models.CharField(
+        "estado de despacho",
+        max_length=16,
+        choices=FulfillmentStatus.choices,
+        default=FulfillmentStatus.PENDING,
+    )
+    fulfillment_response = models.JSONField("log del proveedor", default=dict, blank=True)
     status = models.CharField(
         "estado", max_length=24, choices=Status.choices, default=Status.PENDING_CONTACT
     )
@@ -573,6 +665,13 @@ class Order(models.Model):
 
     class Meta:
         ordering = ("-created_at",)
+        indexes = [
+            models.Index(fields=("status", "-created_at"), name="order_stat_created_idx"),
+            models.Index(fields=("user", "-created_at"), name="order_user_created_idx"),
+            models.Index(fields=("customer",), name="order_customer_idx"),
+            models.Index(fields=("contact_email",), name="order_email_idx"),
+            models.Index(fields=("contact_phone",), name="order_phone_idx"),
+        ]
         verbose_name = "pedido"
         verbose_name_plural = "pedidos"
 
@@ -647,6 +746,9 @@ class OrderLineItem(models.Model):
 
     class Meta:
         ordering = ("pk",)
+        indexes = [
+            models.Index(fields=("order", "product"), name="ordline_ord_prod_idx"),
+        ]
         constraints = [
             models.CheckConstraint(condition=models.Q(quantity__gt=0), name="order_line_quantity_positive"),
             models.CheckConstraint(condition=models.Q(unit_price__gte=0), name="order_line_price_nonnegative"),
@@ -774,6 +876,10 @@ class InventoryMovement(models.Model):
 
     class Meta:
         ordering = ("-created_at", "-pk")
+        indexes = [
+            models.Index(fields=("product", "-created_at"), name="invmove_prod_cr_idx"),
+            models.Index(fields=("movement_type", "-created_at"), name="invmove_type_cr_idx"),
+        ]
         constraints = [
             models.CheckConstraint(condition=models.Q(quantity__gt=0), name="inventory_movement_quantity_positive"),
             models.CheckConstraint(condition=models.Q(new_quantity__gte=0), name="inventory_new_quantity_nonnegative"),
@@ -892,6 +998,10 @@ class Review(models.Model):
 
     class Meta:
         ordering = ("-created_at",)
+        indexes = [
+            models.Index(fields=("status", "-created_at"), name="rev_stat_created_idx"),
+            models.Index(fields=("product", "status", "-created_at"), name="rev_prod_stat_cr_idx"),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=("verified_order", "product"),
@@ -1001,4 +1111,113 @@ class AdminNotificationRead(models.Model):
         verbose_name_plural = "lecturas de notificaciones"
 
 
-# Create your models here.
+class LoyaltyTier(models.Model):
+    class BadgeTheme(models.TextChoices):
+        BRONZE = "bronze", "Bronce"
+        SILVER = "silver", "Plata"
+        GOLD = "gold", "Oro"
+        VOLT = "volt", "Élite Volt"
+
+    code = models.SlugField("código", max_length=24, unique=True)
+    name = models.CharField("nombre", max_length=60)
+    rank = models.PositiveSmallIntegerField("rango", default=1)
+    min_orders = models.PositiveIntegerField("pedidos confirmados mínimos", default=0)
+    min_spent = models.DecimalField(
+        "monto acumulado mínimo", max_digits=10, decimal_places=2, default=Decimal("0.00")
+    )
+    discount_percent = models.DecimalField(
+        "descuento en tienda (%)", max_digits=5, decimal_places=2, default=Decimal("0.00")
+    )
+    badge_theme = models.CharField(
+        "estilo visual", max_length=16, choices=BadgeTheme.choices, default=BadgeTheme.BRONZE
+    )
+    perks = models.TextField("beneficios visibles", blank=True)
+    active = models.BooleanField("activo", default=True)
+
+    class Meta:
+        ordering = ("rank", "min_orders", "min_spent")
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(discount_percent__gte=0) & models.Q(discount_percent__lte=50),
+                name="loyalty_tier_discount_bounds",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(min_spent__gte=0),
+                name="loyalty_tier_min_spent_nonnegative",
+            ),
+        ]
+        verbose_name = "nivel de cliente"
+        verbose_name_plural = "niveles de clientes"
+
+    def __str__(self):
+        return f"{self.name} ({self.discount_percent:g}%)"
+
+    @property
+    def perk_lines(self):
+        return [line.strip() for line in (self.perks or "").splitlines() if line.strip()]
+
+
+class CustomerProfile(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, verbose_name="usuario",
+        on_delete=models.CASCADE, related_name="customer_profile",
+    )
+    phone = models.CharField("teléfono", max_length=24, blank=True)
+    national_id = models.CharField("cédula de identidad", max_length=24, blank=True)
+    preferred_carrier = models.CharField(
+        "empresa de envío preferida",
+        max_length=16,
+        choices=Order.ShippingCarrier.choices,
+        blank=True,
+    )
+    preferred_agency = models.CharField("agencia preferida", max_length=240, blank=True)
+    tier = models.ForeignKey(
+        LoyaltyTier, verbose_name="nivel actual",
+        on_delete=models.SET_NULL, related_name="customers",
+        null=True, blank=True,
+    )
+    manual_tier = models.BooleanField("ajuste manual de nivel", default=False)
+    favorite_product_ids = models.JSONField("favoritos sincronizados", default=list, blank=True)
+    completed_orders_count = models.PositiveIntegerField("pedidos calificados", default=0)
+    lifetime_spent = models.DecimalField(
+        "gasto acumulado", max_digits=12, decimal_places=2, default=Decimal("0.00")
+    )
+    created_at = models.DateTimeField("registro", auto_now_add=True)
+    updated_at = models.DateTimeField("actualizado", auto_now=True)
+
+    class Meta:
+        ordering = ("-lifetime_spent", "-completed_orders_count", "user__username")
+        indexes = [
+            models.Index(fields=("-lifetime_spent", "-completed_orders_count"), name="cprof_spent_ord_idx"),
+        ]
+        verbose_name = "perfil de cliente"
+        verbose_name_plural = "perfiles de clientes"
+
+    def __str__(self):
+        tier_label = self.tier.name if self.tier_id else "Sin nivel"
+        return f"{self.user.get_username()} · {tier_label}"
+
+
+class TierAuditEvent(models.Model):
+    profile = models.ForeignKey(
+        CustomerProfile, verbose_name="perfil",
+        on_delete=models.CASCADE, related_name="tier_events",
+    )
+    previous_tier_name = models.CharField("nivel anterior", max_length=60, blank=True)
+    new_tier_name = models.CharField("nivel nuevo", max_length=60, blank=True)
+    manual_override = models.BooleanField("ajuste manual", default=False)
+    reason = models.CharField("motivo", max_length=240, blank=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="responsable",
+        on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="tier_audit_events",
+    )
+    created_at = models.DateTimeField("fecha", auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        verbose_name = "cambio de nivel"
+        verbose_name_plural = "historial de niveles"
+
+    def __str__(self):
+        return f"{self.profile.user.get_username()}: {self.previous_tier_name or '—'} → {self.new_tier_name or '—'}"

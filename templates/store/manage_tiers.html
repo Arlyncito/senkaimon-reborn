@@ -1,0 +1,124 @@
+{% extends "store/admin_base.html" %}
+{% block title %}Niveles de clientes · SENKAIMON{% endblock %}
+{% block admin_content %}
+<div class="admin-welcome">
+  <div>
+    <span class="eyebrow">PROGRAMA DE FIDELIDAD Y NIVELES</span>
+    <h1>Niveles de clientes y beneficios</h1>
+    <p>Configura umbrales automáticos por pedidos confirmados o gasto acumulado. Los descuentos por nivel se calculan estrictamente en el servidor.</p>
+  </div>
+  <div class="admin-form-actions">
+    <a class="button button-quiet" href="{% url 'store_admin:customers' %}">Contactos de pedidos</a>
+    <a class="button button-quiet" href="{% url 'store_admin:roles' %}">Roles del equipo →</a>
+  </div>
+</div>
+
+<section class="admin-tiers-grid" aria-label="Configuración de niveles">
+  {% for entry in tier_rows %}
+  <article class="admin-box admin-tier-card">
+    <div class="admin-box-heading">
+      <div>
+        <span class="tier-badge tier-badge--{{ entry.tier.badge_theme }}">{{ entry.tier.name }}</span>
+        <small class="admin-tier-count">{{ entry.tier.customer_count }} cuenta{{ entry.tier.customer_count|pluralize }}</small>
+      </div>
+      <strong class="admin-tier-rate">{{ entry.tier.discount_percent|floatformat:0 }}% dto.</strong>
+    </div>
+    <form method="post" class="admin-tier-form" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="action" value="update_tier">
+      <input type="hidden" name="tier_id" value="{{ entry.tier.pk }}">
+      {% for field in entry.form %}
+      <div class="admin-field {% if field.field.widget.input_type == 'checkbox' %}admin-field-check{% endif %}">
+        <label for="tier-{{ entry.tier.pk }}-{{ field.name }}">{{ field.label }}</label>
+        {{ field }}
+        {% for error in field.errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
+      </div>
+      {% endfor %}
+      <button class="button button-dark button-full" type="submit">Guardar {{ entry.tier.name }}</button>
+    </form>
+  </article>
+  {% endfor %}
+</section>
+
+<div class="order-detail-grid">
+  <section class="admin-box">
+    <div class="admin-box-heading">
+      <div><span class="eyebrow">AJUSTE MANUAL</span><h2>Asignar o liberar nivel de cuenta</h2></div>
+    </div>
+    <form method="post" class="admin-form" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="action" value="assign_tier">
+      {% for error in assign_form.non_field_errors %}<div class="field-error" role="alert">{{ error }}</div>{% endfor %}
+      {% for field in assign_form %}
+      <div class="admin-field {% if field.field.widget.input_type == 'checkbox' %}admin-field-check{% endif %}">
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% for error in field.errors %}<span class="field-error" role="alert">{{ error }}</span>{% endfor %}
+      </div>
+      {% endfor %}
+      <button class="button button-green" type="submit">Aplicar cambio con auditoría</button>
+    </form>
+  </section>
+
+  <section class="admin-box">
+    <div class="admin-box-heading">
+      <div><span class="eyebrow">HISTORIAL INMUTABLE</span><h2>Cambios recientes de nivel</h2></div>
+    </div>
+    <div class="admin-activity-list">
+      {% for event in audit_events %}
+      <div class="admin-row">
+        <div>
+          <b>{{ event.profile.user.get_username }}: {{ event.previous_tier_name|default:"—" }} → {{ event.new_tier_name|default:"—" }}</b>
+          <small>{{ event.reason }}{% if event.manual_override %} · Manual{% else %} · Automático{% endif %}{% if event.actor %} · {{ event.actor.get_username }}{% endif %}</small>
+        </div>
+        <span>{{ event.created_at|date:"d/m H:i" }}</span>
+      </div>
+      {% empty %}
+      <p class="admin-empty">Aún no se han registrado cambios de nivel.</p>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<section class="admin-box admin-tiers-table-box">
+  <div class="admin-box-heading">
+    <div><span class="eyebrow">CUENTAS REGISTRADAS</span><h2>Clientes con perfil ({{ profile_count }})</h2></div>
+    <form class="admin-search-form" method="get" role="search">
+      <label class="sr-only" for="tier-customer-search">Buscar cliente registrado</label>
+      <input id="tier-customer-search" name="q" value="{{ search }}" placeholder="Usuario, nombre, correo o teléfono">
+      <button class="button button-dark" type="submit">Buscar</button>
+      {% if search %}<a class="button button-quiet" href="{% url 'store_admin:tiers' %}">Limpiar</a>{% endif %}
+    </form>
+  </div>
+  <div class="table-wrap">
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th>Cliente</th>
+          <th>Correo / Teléfono</th>
+          <th>Nivel actual</th>
+          <th>Pedidos calificados</th>
+          <th>Gasto acumulado</th>
+          <th>Modo</th>
+          <th>Acción</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for profile in profiles %}
+        <tr>
+          <td><b>{{ profile.user.first_name|default:profile.user.get_username }}</b><small>@{{ profile.user.get_username }}</small></td>
+          <td>{{ profile.user.email|default:"—" }}<small>{{ profile.phone|default:"—" }}</small></td>
+          <td><span class="tier-badge tier-badge--{{ profile.tier.badge_theme|default:'bronze' }}">{{ profile.tier.name|default:"Sin nivel" }}</span></td>
+          <td>{{ profile.completed_orders_count }}</td>
+          <td>${{ profile.lifetime_spent|floatformat:2 }}</td>
+          <td>{% if profile.manual_tier %}Manual{% else %}Automático{% endif %}</td>
+          <td><a href="{% url 'store_admin:tiers' %}?perfil={{ profile.pk }}">Ajustar nivel →</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="admin-empty">Todavía no hay cuentas de clientes registradas.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

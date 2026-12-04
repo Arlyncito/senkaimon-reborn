@@ -1,50 +1,213 @@
 {% extends "store/base.html" %}
 {% block title %}{{ product.name }} · {{ config.name }}{% endblock %}
+{% block meta_description %}{{ product.name }} — {{ product.category.name }}{% if product.brand %} ({{ product.brand }}){% endif %}. Consulta disponibilidad, especificaciones y confirma por WhatsApp.{% endblock %}
+{% block og_type %}product{% endblock %}
+{% block og_title %}{{ product.name }} · {{ config.name }}{% endblock %}
+{% block og_description %}{{ product.name }} — ${{ product.current_price|floatformat:2 }}. {{ product.availability_status.name }}.{% endblock %}
+{% block og_image %}{% if gallery %}<meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{{ gallery.0.url }}">{% endif %}{% endblock %}
 {% block content %}
-<main class="wrap detail-page">
-  <div class="breadcrumbs"><a href="{% url 'store:home' %}">Inicio</a> / <a href="{% url 'store:home' %}?departamento={{ product.department.code }}">{{ product.department.name }}</a> / <a href="{% url 'store:home' %}?categoria={{ product.category.slug }}">{{ product.category.name }}</a> / {{ product.name }}</div>
-  <div class="detail-grid" data-product-id="{{ product.pk }}" data-name="{{ product.name }}" data-sku="{{ product.sku }}" data-price="{{ product.current_price }}" data-original-price="{{ product.price }}" data-stock="{{ product.is_available|yesno:'true,false' }}" data-department="{{ product.department.code }}" data-category="{{ product.category.name }}" data-category-id="{{ product.category_id }}" data-required="{{ product.required_fields|join:'|' }}">
+<main id="main-content" tabindex="-1" class="wrap detail-page">
+  <nav class="breadcrumbs" aria-label="Ruta de navegación">
+    <a href="{% url 'store:home' %}">Inicio</a>
+    <span aria-hidden="true">/</span>
+    <a href="{% url 'store:department' product.department.code %}">{{ product.department.name }}</a>
+    <span aria-hidden="true">/</span>
+    <a href="{% url 'store:category' product.category.slug %}">{{ product.category.name }}</a>
+    <span aria-hidden="true">/</span>
+    <span aria-current="page">{{ product.name }}</span>
+  </nav>
+  <div class="detail-grid" {% include "store/partials/_product_data_attrs.html" %}>
     <div>
       <div class="detail-photo">
-        {% if gallery %}<img id="detail-main-image" src="{{ gallery.0.url }}" alt="{{ gallery.0.alt }}" data-zoom-image>{% else %}<div class="product-placeholder"><span>{{ product.category.name }}</span><b>{{ product.brand|default:"SENKAIMON" }}</b></div>{% endif %}
+        {% if gallery %}
+          <button type="button" class="detail-zoom-trigger" data-zoom-image aria-label="Ampliar imagen de {{ product.name }}">
+            <img id="detail-main-image" src="{{ gallery.0.url }}" alt="{{ gallery.0.alt }}" width="640" height="540">
+            <span class="zoom-pill" aria-hidden="true">Ampliar ↗</span>
+          </button>
+        {% else %}
+          {% include "store/partials/_product_placeholder.html" %}
+        {% endif %}
         {% if product.discount_percent %}<span class="discount-badge">−{{ product.discount_percent }}%</span>{% endif %}
       </div>
-      {% if gallery|length > 1 %}<div class="gallery-thumbs" aria-label="Galería de imágenes">{% for image in gallery %}<button type="button" data-gallery-image="{{ image.url }}" aria-label="Ver imagen {{ forloop.counter }}"><img src="{{ image.url }}" alt="{{ image.alt }}" loading="lazy"></button>{% endfor %}</div>{% endif %}
+      {% if gallery|length > 1 %}
+      <div class="gallery-thumbs" aria-label="Galería de imágenes">
+        {% for image in gallery %}
+        <button type="button" data-gallery-image="{{ image.url }}" aria-label="Ver imagen {{ forloop.counter }}" {% if forloop.first %}aria-current="true"{% endif %}>
+          <img src="{{ image.url }}" alt="{{ image.alt }}" loading="lazy" width="68" height="60">
+        </button>
+        {% endfor %}
+      </div>
+      {% endif %}
     </div>
     <div class="detail-copy">
       <span class="eyebrow">{{ product.brand|default:product.category.name }} · {{ product.department.name }}</span>
       <h1>{{ product.name }}</h1>
       <p class="detail-sku">SKU {{ product.sku }}{% if product.model_name %} · {{ product.model_name }}{% endif %}</p>
-      <div class="detail-price">{% if product.discount_percent %}<del>${{ product.price|floatformat:2 }}</del>{% endif %}<b>${{ product.current_price|floatformat:2 }}</b>{% if product.discount_percent %}<span>Ahorras {{ product.discount_percent }}%</span>{% endif %}</div>
-      <p class="availability availability-{{ product.availability_status.code }}">{{ product.availability_status.name }}{% if product.condition_status %} · {{ product.condition_status.name }}{% endif %}</p>
-      <div class="detail-actions">
-        <button class="button button-dark" data-add-cart="{{ product.pk }}" {% if not product.is_available %}disabled{% endif %}>Añadir a la bolsa</button>
-        <button class="button button-quiet" data-compare="{{ product.pk }}" aria-pressed="false">Comparar</button>
-        <button class="button button-quiet" data-favorite="{{ product.pk }}">♡ Favoritos</button>
-        {% if config.whatsapp %}<a class="button button-green" target="_blank" rel="noopener" href="https://wa.me/{{ config.whatsapp }}?text=Hola%2C%20quiero%20consultar%20por%20{{ product.name|urlencode }}%20(SKU%20{{ product.sku }})">Consultar por WhatsApp ↗</a>{% endif %}
+      <div class="detail-price">
+        {% if product.discount_percent %}<del>${{ product.price|floatformat:2 }}</del>{% endif %}
+        <b>${{ product.current_price|floatformat:2 }}</b>
+        {% if product.discount_percent %}<span class="detail-saving">Ahorras {{ product.discount_percent }}%</span>{% endif %}
       </div>
-      {% if product.description or display_specs or general_warranty or product.warranty %}<div class="product-tabs" data-product-tabs>
+      <div class="detail-status-row">
+        <span class="availability availability-{{ product.availability_status.code }}">{{ product.availability_status.name }}{% if product.condition_status %} · {{ product.condition_status.name }}{% endif %}</span>
+        {% if product.inventory_mode == "physical" and product.is_available and product.stock_quantity > 0 and product.stock_quantity <= 3 %}
+        <span class="detail-stock-alert" role="status">Pocas unidades: quedan {{ product.stock_quantity }} disponibles</span>
+        {% endif %}
+      </div>
+      {% if top_specs %}
+      <div class="detail-top-specs" aria-label="Especificaciones clave destacadas">
+        {% for key, value in top_specs %}
+        <div class="detail-top-spec">
+          <small>{{ key }}</small>
+          <b>{{ value }}</b>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <div class="detail-actions">
+        <button class="button button-dark" type="button" data-add-cart="{{ product.pk }}" {% if not product.is_available %}disabled{% endif %}>Añadir a la bolsa</button>
+        {% if product.department.code == "components" %}
+        <button class="button button-quiet" type="button" data-compare="{{ product.pk }}" aria-pressed="false"><span data-compare-label>Comparar</span></button>
+        {% endif %}
+        <button class="button button-quiet" type="button" data-favorite="{{ product.pk }}" aria-pressed="false">♡ Favoritos</button>
+        {% if config.whatsapp %}
+        <a class="button button-green" target="_blank" rel="noopener" href="https://wa.me/{{ config.whatsapp }}?text=Hola%2C%20quiero%20consultar%20por%20{{ product.name|urlencode }}%20(SKU%20{{ product.sku }})">Consultar por WhatsApp ↗</a>
+        {% endif %}
+      </div>
+      {% if product.description or display_specs or general_warranty or product.warranty %}
+      <div class="product-tabs" data-product-tabs>
         <div class="product-tab-list" role="tablist" aria-label="Información del producto">
           {% if product.description %}<button type="button" role="tab" id="tab-description" aria-controls="panel-description" aria-selected="true">Descripción</button>{% endif %}
           {% if display_specs %}<button type="button" role="tab" id="tab-specifications" aria-controls="panel-specifications" aria-selected="{% if not product.description %}true{% else %}false{% endif %}" {% if product.description %}tabindex="-1"{% endif %}>Especificaciones</button>{% endif %}
           {% if general_warranty or product.warranty %}<button type="button" role="tab" id="tab-warranty" aria-controls="panel-warranty" aria-selected="{% if not product.description and not display_specs %}true{% else %}false{% endif %}" {% if product.description or display_specs %}tabindex="-1"{% endif %}>Garantía</button>{% endif %}
         </div>
-        {% if product.description %}<section id="panel-description" role="tabpanel" aria-labelledby="tab-description"><p class="detail-description">{{ product.description|linebreaksbr }}</p></section>{% endif %}
-        {% if display_specs %}<section id="panel-specifications" role="tabpanel" aria-labelledby="tab-specifications" {% if product.description %}hidden{% endif %}><dl class="spec-table">{% for key,value in display_specs %}<div><dt>{{ key }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl></section>{% endif %}
-        {% if general_warranty or product.warranty %}<section id="panel-warranty" role="tabpanel" aria-labelledby="tab-warranty" {% if product.description or display_specs %}hidden{% endif %}>
+        {% if product.description %}
+        <section id="panel-description" role="tabpanel" aria-labelledby="tab-description"><p class="detail-description">{{ product.description|linebreaksbr }}</p></section>
+        {% endif %}
+        {% if display_specs %}
+        <section id="panel-specifications" role="tabpanel" aria-labelledby="tab-specifications" {% if product.description %}hidden{% endif %}>
+          <dl class="spec-table">{% for key,value in display_specs %}<div><dt>{{ key }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
+        </section>
+        {% endif %}
+        {% if general_warranty or product.warranty %}
+        <section id="panel-warranty" role="tabpanel" aria-labelledby="tab-warranty" {% if product.description or display_specs %}hidden{% endif %}>
           {% if general_warranty %}<h2>Información general</h2><p>{{ general_warranty|linebreaksbr }}</p>{% endif %}
           {% if product.warranty %}<h2>Información particular de este producto</h2><p>{{ product.warranty|linebreaksbr }}</p>{% endif %}
-        </section>{% endif %}
-      </div>{% endif %}
+        </section>
+        {% endif %}
+      </div>
+      {% endif %}
     </div>
   </div>
   <section class="product-reviews" id="opiniones">
-    <div class="product-reviews-heading"><div><span class="eyebrow">OPINIONES DEL PRODUCTO</span><h2>Experiencias de clientes</h2><p>Solo se muestran opiniones aprobadas por la tienda.</p></div><div class="review-score">{% if review_count %}<b>{{ review_average|floatformat:1 }}</b><span class="review-stars" aria-label="{{ review_average|floatformat:1 }} de 5 estrellas">★★★★★</span><small>{{ review_count }} opinión{{ review_count|pluralize }}</small>{% else %}<b>—</b><small>Aún no hay opiniones</small>{% endif %}</div></div>
-    {% if review_count %}<div class="review-summary"><div class="review-distribution">{% for row in review_distribution_rows %}<div><span>{{ row.rating }} ★</span><span class="review-meter"><i style="width:{{ row.percent }}%"></i></span><small>{{ row.count }}</small></div>{% endfor %}</div></div>{% endif %}
-    <div class="product-review-grid">{% for review in reviews %}<article class="product-review-card"><div class="review-stars" aria-label="{{ review.rating }} de 5 estrellas">{% for i in "12345" %}{% if forloop.counter <= review.rating %}★{% else %}☆{% endif %}{% endfor %}</div>{% if review.title %}<h3>{{ review.title }}</h3>{% endif %}<p>{{ review.body|linebreaksbr }}</p><div class="review-author"><b>{{ review.name }}</b>{% if review.purchase_verified %}<span class="verified-badge">Compra verificada</span>{% endif %}</div><small>{{ review.created_at|date:"d/m/Y" }}</small>{% if review.photo %}<a class="review-photo-link" href="{{ review.photo.url }}" target="_blank" rel="noopener"><img src="{{ review.photo.url }}" alt="Fotografía compartida por {{ review.name }}" loading="lazy"></a>{% endif %}</article>{% empty %}<p class="review-empty">Sé la primera persona en compartir una experiencia sobre este producto.</p>{% endfor %}</div>
-    <details class="review-form"><summary>Escribir una opinión sobre este producto</summary><form method="post" action="{% url 'store:create_review' %}" enctype="multipart/form-data" id="review-form">{% csrf_token %}{{ review_form.product }}<label>Tu nombre<input name="name" required maxlength="60" autocomplete="name"></label><label>Calificación<select name="rating" required><option value="">Elige una calificación</option><option value="5">5 · Excelente</option><option value="4">4 · Muy buena</option><option value="3">3 · Buena</option><option value="2">2 · Regular</option><option value="1">1 · Mala</option></select></label><label>Título (opcional)<input name="title" maxlength="120"></label><label>Tu opinión<textarea name="body" required minlength="10" maxlength="1000" rows="4"></textarea></label><label>Fotografía (opcional, máximo 4 MB)<input type="file" name="photo" accept="image/*"></label><label class="honeypot-field" aria-hidden="true">Deja vacío<input name="website" tabindex="-1" autocomplete="off"></label><button class="button button-dark" type="submit">Enviar para revisión</button><p class="form-feedback" aria-live="polite"></p></form></details>
+    <div class="product-reviews-heading">
+      <div><span class="eyebrow">OPINIONES DEL PRODUCTO</span><h2>Experiencias de clientes</h2><p>Solo se muestran opiniones aprobadas por la tienda.</p></div>
+      <div class="review-score">
+        {% if review_count %}
+          <b>{{ review_average|floatformat:1 }}</b>
+          {% include "store/partials/_review_stars.html" with rating=review_average|floatformat:"0"|add:"0" %}
+          <small>{{ review_count }} opinión{{ review_count|pluralize }}</small>
+        {% else %}
+          <b>—</b><small>Aún no hay opiniones</small>
+        {% endif %}
+      </div>
+    </div>
+    {% if review_count %}
+    <div class="review-summary">
+      <div class="review-distribution">
+        {% for row in review_distribution_rows %}
+        <div>
+          <span>{{ row.rating }} ★</span>
+          <progress class="review-meter-bar" max="100" value="{{ row.percent }}" aria-label="{{ row.percent }}% con {{ row.rating }} estrellas"></progress>
+          <small>{{ row.count }}</small>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+    <div class="product-review-grid">
+      {% for review in reviews %}
+      <article class="product-review-card">
+        {% include "store/partials/_review_stars.html" with rating=review.rating %}
+        {% if review.title %}<h3>{{ review.title }}</h3>{% endif %}
+        <p>{{ review.body|linebreaksbr }}</p>
+        <div class="review-author"><b>{{ review.name }}</b>{% if review.purchase_verified %}<span class="verified-badge">Compra verificada</span>{% endif %}</div>
+        <small>{{ review.created_at|date:"d/m/Y" }}</small>
+        {% if review.photo %}
+        <a class="review-photo-link" href="{{ review.photo.url }}" target="_blank" rel="noopener">
+          <img src="{{ review.photo.url }}" alt="Fotografía compartida por {{ review.name }}" loading="lazy" width="320" height="180">
+        </a>
+        {% endif %}
+      </article>
+      {% empty %}
+      <p class="review-empty">Sé la primera persona en compartir una experiencia sobre este producto.</p>
+      {% endfor %}
+    </div>
+    <details class="review-form">
+      <summary>Escribir una opinión sobre este producto</summary>
+      <form method="post" action="{% url 'store:create_review' %}" enctype="multipart/form-data" id="review-form" novalidate>
+        {% csrf_token %}{{ review_form.product }}
+        <div class="form-field">
+          <label for="review-name">Tu nombre <span aria-hidden="true">*</span></label>
+          <input id="review-name" name="name" required aria-required="true" maxlength="60" autocomplete="name" aria-describedby="review-name-error">
+          <span class="field-error" id="review-name-error" role="alert"></span>
+        </div>
+        <div class="form-field">
+          <label for="review-rating">Calificación <span aria-hidden="true">*</span></label>
+          <select id="review-rating" name="rating" required aria-required="true" aria-describedby="review-rating-error">
+            <option value="">Elige una calificación</option>
+            <option value="5">5 · Excelente</option>
+            <option value="4">4 · Muy buena</option>
+            <option value="3">3 · Buena</option>
+            <option value="2">2 · Regular</option>
+            <option value="1">1 · Mala</option>
+          </select>
+          <span class="field-error" id="review-rating-error" role="alert"></span>
+        </div>
+        <div class="form-field form-field-full">
+          <label for="review-title">Título (opcional)</label>
+          <input id="review-title" name="title" maxlength="120" placeholder="Resume tu experiencia">
+        </div>
+        <div class="form-field form-field-full">
+          <div class="field-label-row">
+            <label for="review-body">Tu opinión <span aria-hidden="true">*</span></label>
+            <small class="field-counter" id="review-body-count">0 / 1000</small>
+          </div>
+          <textarea id="review-body" name="body" required aria-required="true" minlength="10" maxlength="1000" rows="4" aria-describedby="review-body-help review-body-error" placeholder="Cuéntanos cómo rinde este producto (mínimo 10 caracteres)."></textarea>
+          <small id="review-body-help" class="field-help">Mínimo 10 caracteres. Se publicará tras aprobación.</small>
+          <span class="field-error" id="review-body-error" role="alert"></span>
+        </div>
+        <div class="form-field form-field-full">
+          <label for="review-photo">Fotografía (opcional, máximo 4 MB)</label>
+          <input id="review-photo" type="file" name="photo" accept="image/*" aria-describedby="review-photo-error">
+          <img id="review-photo-preview" class="review-photo-preview" alt="Vista previa de tu fotografía" hidden>
+          <span class="field-error" id="review-photo-error" role="alert"></span>
+        </div>
+        <label class="honeypot-field" aria-hidden="true">Deja vacío<input name="website" tabindex="-1" autocomplete="off"></label>
+        <button class="button button-dark" type="submit">Enviar para revisión</button>
+        <p class="form-feedback" role="status" aria-live="polite"></p>
+      </form>
+    </details>
   </section>
+  {% if related_products %}
+  <section class="related-products-section" aria-labelledby="related-products-title">
+    <div class="section-heading">
+      <div>
+        <span class="eyebrow">HARDWARE COMPLEMENTARIO</span>
+        <h2 id="related-products-title">Opciones relacionadas de {{ product.category.name }}</h2>
+      </div>
+      <a class="text-link" href="{% url 'store:category' product.category.slug %}">Ver categoría completa →</a>
+    </div>
+    <div class="product-grid">{% for product in related_products %}{% include "store/product_card.html" %}{% endfor %}</div>
+  </section>
+  {% endif %}
 </main>
-<dialog class="image-dialog" id="image-dialog"><form method="dialog"><button class="icon-button" aria-label="Cerrar imagen">×</button></form><img id="zoomed-image" alt="{{ product.name }}"></dialog>
+<dialog class="image-dialog" id="image-dialog" aria-labelledby="image-dialog-title">
+  <form method="dialog">
+    <span id="image-dialog-title" class="sr-only">Vista ampliada de {{ product.name }}</span>
+    <button class="icon-button" aria-label="Cerrar imagen">×</button>
+  </form>
+  <img id="zoomed-image" alt="{{ product.name }}">
+</dialog>
 {{ product_payload|json_script:"component-data" }}
 {% endblock %}

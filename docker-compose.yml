@@ -1,0 +1,59 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: senkaimon_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-senkaimon}
+      POSTGRES_USER: ${DB_USER:-senkaimon}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-senkaimon_dev_only}
+      TZ: America/Caracas
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - senkaimon_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-senkaimon} -d ${DB_NAME:-senkaimon}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: senkaimon_redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build: .
+    container_name: senkaimon_web
+    profiles: ["prod"]
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DB_ENGINE: postgresql
+      DB_HOST: db
+      DB_PORT: 5432
+      REDIS_URL: redis://redis:6379/1
+      DJANGO_DEBUG: "0"
+      DJANGO_BEHIND_PROXY: "1"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - senkaimon_media:/app/media
+
+volumes:
+  senkaimon_pgdata:
+  senkaimon_media:

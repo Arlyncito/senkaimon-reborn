@@ -3,17 +3,64 @@
 {% block admin_content %}
 <div class="admin-welcome"><div><span class="eyebrow">PEDIDO · {{ order.created_at|date:"d/m/Y H:i" }}</span><h1>{{ order.reference }}</h1><p>El estado actual es <span class="order-status order-status-{{ order.status }}">{{ order.get_status_display }}</span>. El registro de WhatsApp no confirma la compra ni el pago.</p></div><a class="button button-quiet" href="{% url 'store_admin:orders' %}">← Todos los pedidos</a></div>
 <div class="order-detail-grid">
-  <section class="admin-specification-section"><h2>Contacto del cliente</h2><dl class="order-facts"><div><dt>Nombre</dt><dd>{{ order.customer|default:"No indicado" }}</dd></div><div><dt>Teléfono</dt><dd>{{ order.contact_phone|default:"No indicado" }}</dd></div><div><dt>Correo</dt><dd>{{ order.contact_email|default:"No indicado" }}</dd></div><div><dt>Observaciones del cliente</dt><dd>{{ order.notes|default:"—" }}</dd></div></dl></section>
-  <section class="admin-specification-section"><h2>Resumen histórico</h2><dl class="order-facts"><div><dt>Subtotal</dt><dd>${{ order.subtotal|floatformat:2 }}</dd></div><div><dt>Descuentos</dt><dd>−${{ order.discount_total|floatformat:2 }}</dd></div><div><dt>Total estimado</dt><dd><strong>${{ order.total|floatformat:2 }}</strong></dd></div><div><dt>Inventario al confirmar</dt><dd>{% if order.inventory_deducted %}Procesado una vez{% else %}Aún no descontado{% endif %}</dd></div></dl></section>
+  <section class="admin-specification-section">
+    <h2>Contacto y envío del cliente</h2>
+    <dl class="order-facts">
+      <div><dt>Nombre completo</dt><dd>{{ order.customer|default:"No indicado" }}</dd></div>
+      <div><dt>Nombre</dt><dd>{{ order.customer_first_name|default:"—" }}</dd></div>
+      <div><dt>Apellido</dt><dd>{{ order.customer_last_name|default:"—" }}</dd></div>
+      <div><dt>Cédula</dt><dd>{{ order.national_id|default:"No indicada" }}</dd></div>
+      <div><dt>Teléfono</dt><dd>{{ order.contact_phone|default:"No indicado" }}</dd></div>
+      <div><dt>Correo</dt><dd>{{ order.contact_email|default:"No indicado" }}</dd></div>
+      <div><dt>Empresa de envío</dt><dd>{{ order.get_shipping_carrier_display|default:"Por definir" }}</dd></div>
+      <div><dt>Agencia ZOOM / MRW</dt><dd>{{ order.shipping_agency|default:"No indicada" }}</dd></div>
+      <div><dt>Observaciones del cliente</dt><dd>{{ order.notes|default:"—" }}</dd></div>
+    </dl>
+  </section>
+  <section class="admin-specification-section"><h2>Resumen histórico</h2><dl class="order-facts"><div><dt>Subtotal</dt><dd>${{ order.subtotal|floatformat:2 }}</dd></div><div><dt>Descuentos</dt><dd>−${{ order.discount_total|floatformat:2 }}</dd></div>{% if order.tier_discount_total > 0 %}<div><dt>Beneficio nivel ({{ order.tier_name }})</dt><dd>−${{ order.tier_discount_total|floatformat:2 }}</dd></div>{% endif %}<div><dt>Total estimado</dt><dd><strong>${{ order.total|floatformat:2 }}</strong></dd></div><div><dt>Inventario al confirmar</dt><dd>{% if order.inventory_deducted %}Procesado una vez{% else %}Aún no descontado{% endif %}</dd></div></dl></section>
 </div>
 <section class="admin-specification-section"><h2>Artículos solicitados</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>Producto / SKU</th><th>Cantidad</th><th>Precio unitario</th><th>Descuento unitario</th><th>Subtotal</th><th>Datos solicitados</th></tr></thead><tbody>
 {% for line in order.lines.all %}<tr><td><b>{{ line.product_name }}</b><small>{{ line.sku|default:"Sin SKU" }}</small></td><td>{{ line.quantity }}</td><td>${{ line.unit_price|floatformat:2 }}</td><td>${{ line.discount_per_unit|floatformat:2 }}</td><td>${{ line.subtotal|floatformat:2 }}</td><td>{% for label,value in line.customer_data.items %}<small>{{ label }}: {{ value }}</small>{% empty %}—{% endfor %}</td></tr>{% empty %}<tr><td colspan="6">Este pedido anterior no tiene líneas normalizadas.</td></tr>{% endfor %}
 </tbody></table></div></section>
+{% if order.player_user_id or order.provider_tx_id or order.fulfillment_response %}
+<section class="admin-specification-section">
+  <div class="admin-box-heading">
+    <div>
+      <span class="eyebrow">DIRECT TOP-UP</span>
+      <h2>Despacho de recarga automatizada</h2>
+    </div>
+    <span class="order-status order-status-{{ order.fulfillment_status|lower }}">{{ order.get_fulfillment_status_display }}</span>
+  </div>
+  <dl class="order-facts">
+    <div><dt>ID de jugador</dt><dd>{{ order.player_user_id|default:"—" }}</dd></div>
+    <div><dt>Zone ID / Servidor</dt><dd>{{ order.player_zone_id|default:"—" }}</dd></div>
+    <div><dt>Nickname verificado</dt><dd>{{ order.player_nickname|default:"—" }}</dd></div>
+    <div><dt>ID de transacción proveedor</dt><dd><code>{{ order.provider_tx_id|default:"Sin emitir" }}</code></dd></div>
+  </dl>
+  {% if order.fulfillment_status == "FAILED" and order.status == "paid" %}
+  <form method="post" action="{% url 'store_admin:order_retry_topup' order.pk %}" class="order-action-form">
+    {% csrf_token %}
+    <button class="button button-green" type="submit" data-confirm="¿Reintentar el envío automático de esta recarga al proveedor?">Reintentar recarga →</button>
+  </form>
+  {% endif %}
+  {% if order.fulfillment_response.attempts %}
+  <ul class="internal-note-list">
+    {% for attempt in order.fulfillment_response.attempts %}
+    <li>
+      <b>{{ attempt.provider|upper }} · {{ attempt.status }}</b>
+      <time>{{ attempt.at|default:"" }}</time>
+      <p>{{ attempt.message|default:"Sin detalle" }}{% if attempt.provider_tx_id %} · TX {{ attempt.provider_tx_id }}{% endif %}</p>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}
 <div class="order-detail-grid">
-  <section class="admin-specification-section"><h2>Actualizar estado</h2><p>Los cambios se registran con responsable, fecha y motivo.</p>{% if status_form.fields.status.choices %}<form method="post" action="{% url 'store_admin:order_update_status' order.pk %}" class="order-action-form">{% csrf_token %}<label>Nuevo estado<select name="status" required>{% for value,label in status_form.fields.status.choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label><label>Observación / motivo de cancelación<textarea name="note" rows="2" maxlength="400"></textarea></label><button class="button button-green">Guardar estado</button></form>{% else %}<p>Este pedido ya está en un estado final.</p>{% endif %}</section>
+  <section class="admin-specification-section"><h2>Actualizar estado</h2><p>Los cambios se registran con responsable, fecha y motivo.</p>{% if status_form.fields.status.choices %}<form method="post" action="{% url 'store_admin:order_update_status' order.pk %}" class="order-action-form">{% csrf_token %}<label>Nuevo estado<select name="status" required>{% for value,label in status_form.fields.status.choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label><label>Observación / motivo de cancelación<textarea name="note" rows="2" maxlength="400"></textarea></label><button class="button button-green" data-confirm="¿Confirmas el cambio de estado de este pedido?">Guardar estado</button></form>{% else %}<p>Este pedido ya está en un estado final.</p>{% endif %}</section>
   <section class="admin-specification-section"><h2>Observaciones internas</h2><p>Solo visibles para administradores; nunca se incluyen en el mensaje al cliente.</p><form method="post" action="{% url 'store_admin:order_add_note' order.pk %}" class="order-action-form">{% csrf_token %}<label><textarea name="body" rows="3" maxlength="1000" required placeholder="Nota privada para el equipo"></textarea></label><button class="button button-dark">Añadir observación</button></form><ul class="internal-note-list">{% for note in order.staff_notes.all %}<li><b>{{ note.author|default:"Sistema" }}</b><time>{{ note.created_at|date:"d/m/Y H:i" }}</time><p>{{ note.body }}</p></li>{% empty %}<li>Aún no hay observaciones internas.</li>{% endfor %}</ul></section>
 </div>
 <section class="admin-specification-section"><h2>Historial cronológico</h2><ol class="order-timeline">{% for entry in status_history %}<li><span class="timeline-dot"></span><div><b>{% if entry.previous_status %}{{ entry.previous_status_display }} → {% endif %}{{ entry.get_new_status_display }}</b><small>{{ entry.created_at|date:"d/m/Y H:i" }} · {{ entry.actor|default:"Cliente / sistema" }}</small>{% if entry.note %}<p>{{ entry.note }}</p>{% endif %}</div></li>{% empty %}<li>Sin movimientos de estado.</li>{% endfor %}</ol></section>
 <section class="admin-specification-section"><h2>Movimientos vinculados</h2>{% if order.inventory_movements.all %}<div class="table-wrap"><table class="admin-table"><thead><tr><th>Fecha</th><th>Producto</th><th>Tipo</th><th>Cantidad</th><th>Existencias</th><th>Motivo</th></tr></thead><tbody>{% for movement in order.inventory_movements.all %}<tr><td>{{ movement.created_at|date:"d/m/Y H:i" }}</td><td>{{ movement.product.name }}</td><td>{{ movement.get_movement_type_display }}</td><td>{{ movement.quantity }}</td><td>{{ movement.previous_quantity }} → {{ movement.new_quantity }}</td><td>{{ movement.reason }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p>No se han registrado movimientos relacionados con este pedido.</p>{% endif %}</section>
-{% if order.status == "cancelled" and order.inventory_deducted %}<section class="admin-specification-section return-section"><h2>Registrar devolución</h2><p>El stock solo se reincorpora si confirmas que la unidad fue recibida y es apta. Las unidades no aptas también quedan registradas, pero no aumentan el stock.</p><form method="post" action="{% url 'store_admin:order_return' order.pk %}" class="order-action-form">{% csrf_token %}<label>Artículo<select name="line" required>{% for value,label in return_form.fields.line.choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label><label>Cantidad<input type="number" name="quantity" min="1" required></label><label>Motivo<textarea name="reason" maxlength="400" required rows="2"></textarea></label><label class="admin-checkbox"><input type="checkbox" name="restocked"><span>Reincorporar al stock (inspeccionado y apto)</span></label><button class="button button-dark">Registrar devolución</button></form></section>{% endif %}
+{% if order.status == "cancelled" and order.inventory_deducted %}<section class="admin-specification-section return-section"><h2>Registrar devolución</h2><p>El stock solo se reincorpora si confirmas que la unidad fue recibida y es apta. Las unidades no aptas también quedan registradas, pero no aumentan el stock.</p><form method="post" action="{% url 'store_admin:order_return' order.pk %}" class="order-action-form">{% csrf_token %}<label>Artículo<select name="line" required>{% for value,label in return_form.fields.line.choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label><label>Cantidad<input type="number" name="quantity" min="1" required></label><label>Motivo<textarea name="reason" maxlength="400" required rows="2"></textarea></label><label class="admin-checkbox"><input type="checkbox" name="restocked"><span>Reincorporar al stock (inspeccionado y apto)</span></label><button class="button button-dark" data-confirm="¿Registrar esta devolución en el historial del pedido?">Registrar devolución</button></form></section>{% endif %}
 {% endblock %}
