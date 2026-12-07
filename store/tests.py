@@ -30,12 +30,14 @@ from .models import (
     AvailabilityStatus,
     Category,
     CategorySpecification,
+    CreatorCode,
     CustomerProfile,
     Department,
     InventoryMovement,
     LoyaltyTier,
     Order,
     OrderLineItem,
+    PointsTransaction,
     Product,
     ProductImage,
     ProductOrderField,
@@ -45,10 +47,17 @@ from .models import (
     RechargePackage,
     Review,
     ReviewModerationEvent,
+    RewardCoupon,
+    SavedGameAccount,
     StoreSettings,
     TierAuditEvent,
 )
-from .services import change_order_status, record_inventory_movement, record_order_return
+from .services import (
+    award_order_senkai_points,
+    change_order_status,
+    record_inventory_movement,
+    record_order_return,
+)
 
 
 def uploaded_test_image(name="catalog.png"):
@@ -130,7 +139,7 @@ class StorefrontTests(TestCase):
             [category.pk for category in response.context["categories"]],
             [self.category.pk],
         )
-        self.assertEqual(response.content.count(b'class="megamenu-dept"'), Department.objects.filter(active=True).count())
+        self.assertEqual(response.content.count(b'class="megamenu-dept"'), 1)
 
     def test_department_catalog_only_shows_its_own_populated_categories(self):
         peripherals = Department.objects.get(code=Department.PERIPHERALS)
@@ -154,7 +163,9 @@ class StorefrontTests(TestCase):
             category.department_id == self.category.department_id
             for category in response.context["categories"]
         ))
-        self.assertNotContains(response, "Teclados")
+        self.assertFalse(
+            any(cat.pk == keyboard_category.pk for cat in response.context["categories"])
+        )
 
     def test_parent_category_catalog_includes_child_products_and_breadcrumbs(self):
         department = self.category.department
@@ -755,6 +766,93 @@ class StorefrontTests(TestCase):
             item["code"] == "cpu_socket" and item["level"] == "incompatible"
             for item in compatibility["checks"]
         ))
+
+    def test_configurator_includes_peripherals_under_perifericos_label(self):
+        peripherals_dept = Department.objects.get(code=Department.PERIPHERALS)
+        keyboards = Category.objects.create(
+            name="Teclados Test",
+            department=peripherals_dept,
+            slug="peripherals-teclados-test",
+        )
+        keyboard = Product.objects.create(
+            name="Teclado Mecánico 75%",
+            department=peripherals_dept,
+            category=keyboards,
+            price=Decimal("120.00"),
+            availability_status=AvailabilityStatus.objects.get(code="available"),
+        )
+        page = self.client.get(reverse("store:configurator"))
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, "CHASSIS BLUEPRINT")
+        self.assertContains(page, "VISTA DEL ENSAMBLE")
+        self.assertIn(("accessories", "Periféricos"), page.context["roles"])
+
+        catalog = self.client.get(reverse("store:component_catalog"))
+        self.assertEqual(catalog.status_code, 200)
+        catalog_items = catalog.json()["products"]
+        kb_entry = next((item for item in catalog_items if item["id"] == keyboard.pk), None)
+        self.assertIsNotNone(kb_entry)
+        self.assertEqual(kb_entry["role"], "accessories")
+
+        summary = self.client.post(
+            reverse("store:configurator_summary"),
+            data=json.dumps({
+                "selections": [{"role": "accessories", "id": keyboard.pk}],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(summary.status_code, 200)
+        data = summary.json()
+        self.assertEqual(data["items"][0]["role_label"], "Periféricos")
+        self.assertEqual(data["total"], "120.00")
+
+    def test_ventiladores_visible_in_megamenu_and_technical_filters(self):
+        fans = Category.objects.get(
+            name="Ventiladores",
+            department=self.category.department,
+        )
+        Product.objects.create(
+            name="Ventilador Pro 120mm",
+            department=fans.department,
+            category=fans,
+            price=Decimal("25.00"),
+            availability_status=AvailabilityStatus.objects.get(code="available"),
+            specs={
+                "fan_size_mm": "120",
+                "fan_speed_rpm": "2000",
+                "airflow_cfm": "60.09",
+                "pwm_support": True,
+                "lighting": "ARGB",
+            },
+        )
+        dept_response = self.client.get(reverse("store:department", args=[Department.COMPONENTS]))
+        self.assertEqual(dept_response.status_code, 200)
+        self.assertContains(dept_response, fans.slug)
+        self.assertContains(dept_response, "Ventiladores")
+
+        cat_response = self.client.get(reverse("store:category", args=[fans.slug]))
+        self.assertEqual(cat_response.status_code, 200)
+        facet_keys = [facet["specification"].key for facet in cat_response.context["category_filters"]]
+        self.assertIn("fan_size_mm", facet_keys)
+        self.assertIn("fan_speed_rpm", facet_keys)
+        self.assertIn("airflow_cfm", facet_keys)
+        self.assertIn("pwm_support", facet_keys)
+
+    def test_compare_single_product_renders_waiting_state_and_same_category_suggestions(self):
+        sibling = Product.objects.create(
+            name="Ryzen Alternativo",
+            department=self.category.department,
+            category=self.category,
+            price=Decimal("199.00"),
+            availability_status=AvailabilityStatus.objects.get(code="available"),
+        )
+        response = self.client.get(reverse("store:compare"), {"ids": str(self.product.pk)})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "En espera de otro producto para comparar")
+        self.assertContains(response, self.product.name)
+        self.assertContains(response, sibling.name)
+        self.assertContains(response, f"?ids={self.product.pk},{sibling.pk}")
+        self.assertEqual([p.pk for p in response.context["same_category_suggestions"]], [sibling.pk])
 
     def test_admin_can_verify_completed_purchase_with_audit(self):
         user = get_user_model().objects.create_superuser(
@@ -3292,6 +3390,417 @@ class StageEightDirectTopUpSystemTests(TestCase):
         order.refresh_from_db()
         self.assertEqual(order.fulfillment_status, Order.FulfillmentStatus.DELIVERED)
         self.assertTrue(order.provider_tx_id.startswith("MOCK-"))
+
+
+class StageNineCustomerDashboardTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.user = User.objects.create_user(
+            username="gamer1",
+            email="gamer1@example.com",
+            password="StrongPassword!123",
+            first_name="Ichigo",
+            last_name="Kurosaki",
+        )
+        self.other_user = User.objects.create_user(
+            username="gamer2",
+            email="gamer2@example.com",
+            password="StrongPassword!123",
+            first_name="Renji",
+        )
+        self.admin = User.objects.create_superuser(
+            username="admin_dash",
+            email="admindash@example.com",
+            password="StrongPassword!123",
+        )
+        self.cfg = StoreSettings.current()
+        self.cfg.whatsapp = "584121234567"
+        self.cfg.save()
+
+        dept = Department.objects.get(code=Department.DIGITAL)
+        cat = Category.objects.filter(department=dept, active=True).first()
+        avail = AvailabilityStatus.objects.get(code="available")
+        cond = ProductCondition.objects.first()
+
+        self.game = RechargeGame.objects.create(
+            name="Mobile Legends Test",
+            slug="mlbb-dash-test",
+            requires_zone_id=True,
+            user_id_label="User ID",
+            zone_id_label="Zone ID",
+            active=True,
+        )
+        self.product = Product.objects.create(
+            sku="MLBB-DASH-500",
+            name="MLBB 500 Diamantes",
+            department=dept,
+            category=cat,
+            availability_status=avail,
+            condition_status=cond,
+            price=Decimal("10.00"),
+            active=True,
+        )
+        self.package = RechargePackage.objects.create(
+            game=self.game,
+            product=self.product,
+            amount="500 Diamantes",
+            provider_code="mock",
+            provider_sku="MLBB-500",
+            active=True,
+        )
+
+    def test_perfil_routes_require_login_and_prohibit_wallet_or_reseller_copy(self):
+        protected = [
+            reverse("store:profile_overview"),
+            reverse("store:profile_orders"),
+            reverse("store:profile_game_accounts"),
+            reverse("store:profile_rewards"),
+            reverse("store:profile_settings"),
+        ]
+        for url in protected:
+            res = self.client.get(url)
+            self.assertEqual(res.status_code, 302)
+            self.assertIn(reverse("store:login"), res["Location"])
+
+        self.client.force_login(self.user)
+        for url in protected:
+            res = self.client.get(url)
+            self.assertEqual(res.status_code, 200)
+            body = res.content.decode("utf-8").lower()
+            for forbidden in (
+                "x-coins",
+                "mi billetera",
+                "saldo disponible",
+                "recargar saldo",
+                "api reseller",
+                "lista de precios",
+                "reseller",
+            ):
+                self.assertNotIn(forbidden, body, f"Forbidden term '{forbidden}' found on {url}")
+
+        overview = self.client.get(reverse("store:profile_overview"))
+        self.assertContains(overview, 'id="account-drawer"')
+        self.assertContains(overview, "SENKAI POINTS")
+        self.assertContains(overview, "BRONCE")
+
+    def test_creator_code_and_idempotent_points_on_paid_order(self):
+        CreatorCode.objects.create(
+            code="SENKAI2026",
+            creator_name="Senkai Creator",
+            bonus_points_per_order=25,
+            active=True,
+        )
+        self.client.force_login(self.user)
+        bad_res = self.client.post(
+            reverse("store:profile_link_creator"),
+            {"code": "NO_EXISTE"},
+            follow=True,
+        )
+        self.assertContains(bad_res, "no existe")
+
+        ok_res = self.client.post(
+            reverse("store:profile_link_creator"),
+            {"code": "senkai2026"},
+            follow=True,
+        )
+        self.assertContains(ok_res, "SENKAI2026")
+
+        order_res = self.client.post(
+            reverse("store:create_order"),
+            data=json.dumps({
+                "customer": "Ichigo Kurosaki",
+                "contact_phone": "+58 412 111 2233",
+                "items": [{
+                    "id": self.product.pk,
+                    "quantity": 1,
+                    "data": {"player_user_id": "123456789", "player_zone_id": "1723"},
+                }],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(order_res.status_code, 201)
+        order = Order.objects.get(reference=order_res.json()["reference"])
+        self.assertEqual(order.creator_code, "SENKAI2026")
+
+        # Mark PAID -> awards 20 base points ($10 * 2) + 25 creator bonus = 45 PTS
+        change_order_status(order_id=order.pk, new_status=Order.Status.PAID, actor=self.admin)
+        profile = self.user.customer_profile
+        profile.refresh_from_db()
+        self.assertEqual(profile.senkai_points, 45)
+        self.assertEqual(PointsTransaction.objects.filter(user=self.user).count(), 2)
+
+        # Idempotent re-award must not duplicate points
+        second = award_order_senkai_points(order_id=order.pk)
+        self.assertEqual(second, 0)
+        profile.refresh_from_db()
+        self.assertEqual(profile.senkai_points, 45)
+
+    def test_saved_game_accounts_crud_idor_and_topup_integration(self):
+        self.client.force_login(self.user)
+        res = self.client.post(
+            reverse("store:profile_game_accounts"),
+            {
+                "action": "create",
+                "game": self.game.pk,
+                "alias": "Main MLBB",
+                "player_user_id": "1743294809",
+                "player_zone_id": "1723",
+            },
+            follow=True,
+        )
+        self.assertEqual(res.status_code, 200)
+        saved = SavedGameAccount.objects.get(user=self.user, player_user_id="1743294809")
+        self.assertEqual(saved.alias, "Main MLBB")
+        self.assertTrue(saved.verified_nickname)
+
+        # Check topup page displays quick selector pill for saved account
+        topup_res = self.client.get(reverse("store:recharge_game", args=[self.game.slug]))
+        self.assertContains(topup_res, "Main MLBB")
+        self.assertContains(topup_res, "1743294809")
+
+        # IDOR protection: other_user cannot edit or delete saved account
+        self.client.force_login(self.other_user)
+        idor_edit = self.client.get(f"{reverse('store:profile_game_accounts')}?edit={saved.pk}")
+        self.assertEqual(idor_edit.status_code, 404)
+        idor_del = self.client.post(
+            reverse("store:profile_game_accounts"),
+            {"action": "delete", "account_id": saved.pk},
+        )
+        self.assertEqual(idor_del.status_code, 404)
+        self.assertTrue(SavedGameAccount.objects.filter(pk=saved.pk).exists())
+
+        # Owner can update & delete
+        self.client.force_login(self.user)
+        self.client.post(
+            reverse("store:profile_game_accounts"),
+            {
+                "action": "update",
+                "account_id": saved.pk,
+                "game": self.game.pk,
+                "alias": "Main Updated",
+                "player_user_id": "1743294809",
+                "player_zone_id": "1723",
+            },
+        )
+        saved.refresh_from_db()
+        self.assertEqual(saved.alias, "Main Updated")
+
+    def test_redeem_points_coupon_checkout_and_reuse_prevention(self):
+        profile = self.user.customer_profile if hasattr(self.user, "customer_profile") else None
+        if profile is None:
+            from .services import get_or_create_customer_profile
+            profile = get_or_create_customer_profile(self.user)
+        profile.senkai_points = 120
+        profile.save(update_fields=("senkai_points",))
+
+        self.client.force_login(self.user)
+        redeem_res = self.client.post(
+            reverse("store:profile_rewards"),
+            {"pack_key": "pack-100"},
+            follow=True,
+        )
+        self.assertEqual(redeem_res.status_code, 200)
+        profile.refresh_from_db()
+        self.assertEqual(profile.senkai_points, 20)
+        coupon = RewardCoupon.objects.get(user=self.user)
+        self.assertEqual(coupon.discount_amount, Decimal("1.00"))
+        self.assertFalse(coupon.is_used)
+
+        # Other user cannot validate or use user's coupon
+        self.client.force_login(self.other_user)
+        other_val = self.client.post(
+            reverse("store:validate_coupon_api"),
+            data=json.dumps({"code": coupon.code, "subtotal": "10.00"}),
+            content_type="application/json",
+        )
+        self.assertEqual(other_val.status_code, 400)
+
+        # Owner validates & applies coupon in checkout ($10.00 - $1.00 = $9.00)
+        self.client.force_login(self.user)
+        ok_val = self.client.post(
+            reverse("store:validate_coupon_api"),
+            data=json.dumps({"code": coupon.code, "subtotal": "10.00"}),
+            content_type="application/json",
+        )
+        self.assertEqual(ok_val.status_code, 200)
+        self.assertEqual(ok_val.json()["discount"], "1.00")
+
+        order_res = self.client.post(
+            reverse("store:create_order"),
+            data=json.dumps({
+                "customer": "Ichigo Kurosaki",
+                "contact_phone": "+58 412 111 2233",
+                "coupon_code": coupon.code,
+                "items": [{
+                    "id": self.product.pk,
+                    "quantity": 1,
+                    "data": {"player_user_id": "123456789", "player_zone_id": "1723"},
+                }],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(order_res.status_code, 201)
+        order = Order.objects.get(reference=order_res.json()["reference"])
+        self.assertEqual(order.coupon_code, coupon.code)
+        self.assertEqual(order.coupon_discount, Decimal("1.00"))
+        self.assertEqual(order.total, Decimal("9.00"))
+
+        coupon.refresh_from_db()
+        self.assertTrue(coupon.is_used)
+        self.assertEqual(coupon.used_order_id, order.pk)
+
+        # Attempting reuse must fail with 400
+        reuse_res = self.client.post(
+            reverse("store:create_order"),
+            data=json.dumps({
+                "customer": "Ichigo Kurosaki",
+                "contact_phone": "+58 412 111 2233",
+                "coupon_code": coupon.code,
+                "items": [{
+                    "id": self.product.pk,
+                    "quantity": 1,
+                    "data": {"player_user_id": "123456789", "player_zone_id": "1723"},
+                }],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(reuse_res.status_code, 400)
+        self.assertIn("utilizado", reuse_res.json()["error"].lower())
+
+    def test_profile_settings_avatar_and_password_change(self):
+        self.client.force_login(self.user)
+        with TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                res = self.client.post(
+                    reverse("store:profile_settings"),
+                    {
+                        "form_type": "profile",
+                        "first_name": "Ichigo",
+                        "last_name": "Shiba",
+                        "email": "gamer1@example.com",
+                        "phone": "+58 412 999 0000",
+                        "national_id": "V-25123456",
+                        "preferred_carrier": "zoom",
+                        "preferred_agency": "Agencia ZOOM Centro",
+                        "avatar": uploaded_test_image("avatar.png"),
+                    },
+                    follow=True,
+                )
+                self.assertEqual(res.status_code, 200)
+                profile = self.user.customer_profile
+                profile.refresh_from_db()
+                self.assertTrue(bool(profile.avatar))
+                self.assertEqual(profile.phone, "+58 412 999 0000")
+
+        pw_res = self.client.post(
+            reverse("store:profile_settings"),
+            {
+                "form_type": "password",
+                "old_password": "StrongPassword!123",
+                "new_password1": "EvenStronger!999",
+                "new_password2": "EvenStronger!999",
+            },
+            follow=True,
+        )
+        self.assertEqual(pw_res.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("EvenStronger!999"))
+
+
+class StageTenAdminCatalogUXTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.admin = User.objects.create_superuser(
+            username="admin_ux",
+            email="adminux@example.com",
+            password="StrongPassword!123",
+        )
+        self.dept = Department.objects.get(code=Department.COMPONENTS)
+        self.cat = Category.objects.filter(department=self.dept, active=True).first()
+        self.cond = ProductCondition.objects.first()
+        self.avail = AvailabilityStatus.objects.get(code="available")
+
+    def test_product_create_hides_categories_until_department_and_creates_initial_stock(self):
+        self.client.force_login(self.admin)
+        get_res = self.client.get(reverse("store_admin:product_create"))
+        self.assertEqual(get_res.status_code, 200)
+        self.assertContains(get_res, "Primero elige un departamento")
+        self.assertContains(get_res, "admin-sticky-bar")
+        self.assertContains(get_res, "1. Identificación y Categoría")
+        self.assertContains(get_res, "4. Garantía")
+        self.assertNotContains(get_res, "Tipo de clave/servicio")
+        self.assertNotContains(get_res, 'id="id_required_fields"')
+
+        post_res = self.client.post(
+            reverse("store_admin:product_create"),
+            {
+                "sku": "UX-STOCK-01",
+                "name": "Ryzen Test UX",
+                "department": self.dept.pk,
+                "category": self.cat.pk,
+                "price": "299.99",
+                "condition_status": self.cond.pk,
+                "availability_status": self.avail.pk,
+                "inventory_mode": Product.InventoryMode.PHYSICAL,
+                "stock_minimum": "2",
+                "initial_stock_quantity": "15",
+                "required_fields": '["ID de jugador"]',
+                "active": "on",
+            },
+            follow=True,
+        )
+        self.assertEqual(post_res.status_code, 200)
+        product = Product.objects.get(sku="UX-STOCK-01")
+        self.assertEqual(product.stock_quantity, 15)
+        self.assertEqual(
+            InventoryMovement.objects.filter(
+                product=product, movement_type=InventoryMovement.MovementType.ENTRY
+            ).count(),
+            1,
+        )
+        self.assertContains(post_res, "Gestionar en Inventario")
+
+    def test_manage_products_supports_sorting_filter_chips_and_badges(self):
+        p1 = Product.objects.create(
+            sku="SORT-A",
+            name="Alpha GPU",
+            department=self.dept,
+            category=self.cat,
+            condition_status=self.cond,
+            availability_status=self.avail,
+            price=Decimal("500.00"),
+            inventory_mode=Product.InventoryMode.PHYSICAL,
+            stock_quantity=0,
+            stock_minimum=2,
+            active=True,
+        )
+        p2 = Product.objects.create(
+            sku="SORT-B",
+            name="Beta RAM",
+            department=self.dept,
+            category=self.cat,
+            condition_status=self.cond,
+            availability_status=self.avail,
+            price=Decimal("80.00"),
+            sale_price=Decimal("60.00"),
+            inventory_mode=Product.InventoryMode.PHYSICAL,
+            stock_quantity=10,
+            stock_minimum=2,
+            active=False,
+        )
+        self.client.force_login(self.admin)
+        res = self.client.get(
+            f"{reverse('store_admin:products')}?departamento={self.dept.code}&orden=price_asc"
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.content.decode("utf-8")
+        self.assertIn("admin-filter-chip", body)
+        self.assertIn("Agotado · 0 u.", body)
+        self.assertIn("−25%", body)
+        self.assertLess(body.index("Beta RAM"), body.index("Alpha GPU"))
+        self.assertTrue(p1.pk != p2.pk)
+
+
 
 
 

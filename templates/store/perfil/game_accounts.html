@@ -1,0 +1,118 @@
+{% extends "store/perfil/base_perfil.html" %}
+{% block perfil_title %}Mis IDs de Juego{% endblock %}
+{% block perfil_content %}
+<header class="perfil-page-head">
+  <div>
+    <span class="perfil-modal-eyebrow">CUENTAS GUARDADAS PARA RECARGA RÁPIDA</span>
+    <h1>Mis IDs de Juego</h1>
+    <p>Guarda tus UIDs, Player IDs y Zone IDs frecuentes para seleccionarlos con un clic al recargar.</p>
+  </div>
+</header>
+
+<div class="perfil-two-col-split">
+  <section class="perfil-panel">
+    <div class="perfil-panel-head">
+      <div class="perfil-panel-title-wrap">
+        <span class="perfil-panel-icon is-lime" aria-hidden="true">＋</span>
+        <div>
+          <h3>{% if edit_instance %}Editar cuenta guardada{% else %}Agregar cuenta de juego{% endif %}</h3>
+          <small>Validación automática según los requisitos de cada juego</small>
+        </div>
+      </div>
+    </div>
+
+    <form method="post" class="perfil-form-stack" id="saved-game-account-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="{% if edit_instance %}update{% else %}create{% endif %}">
+      {% if edit_instance %}<input type="hidden" name="account_id" value="{{ edit_instance.pk }}">{% endif %}
+
+      <div class="form-field">
+        <label for="{{ account_form.game.id_for_label }}">{{ account_form.game.label }}</label>
+        {{ account_form.game }}
+        {% for err in account_form.game.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+      </div>
+
+      <div class="form-field">
+        <label for="{{ account_form.alias.id_for_label }}">{{ account_form.alias.label }}</label>
+        {{ account_form.alias }}
+        {% for err in account_form.alias.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+      </div>
+
+      <div class="form-field">
+        <label for="{{ account_form.player_user_id.id_for_label }}" id="saved-uid-label">{{ account_form.player_user_id.label }}</label>
+        {{ account_form.player_user_id }}
+        {% for err in account_form.player_user_id.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+      </div>
+
+      <div class="form-field" id="saved-zone-field">
+        <label for="{{ account_form.player_zone_id.id_for_label }}" id="saved-zone-label">{{ account_form.player_zone_id.label }}</label>
+        {{ account_form.player_zone_id }}
+        <small class="perfil-field-hint" id="saved-zone-hint">Solo obligatorio en juegos con Zone ID o Servidor.</small>
+        {% for err in account_form.player_zone_id.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+      </div>
+
+      <div class="perfil-form-actions">
+        <button type="submit" class="perfil-cta-btn">
+          {% if edit_instance %}Guardar cambios{% else %}Guardar ID de juego{% endif %}
+        </button>
+        {% if edit_instance %}
+          <a class="button button-quiet" href="{% url 'store:profile_game_accounts' %}">Cancelar</a>
+        {% endif %}
+      </div>
+    </form>
+  </section>
+
+  <section class="perfil-panel">
+    <div class="perfil-panel-head">
+      <div class="perfil-panel-title-wrap">
+        <span class="perfil-panel-icon is-lime" aria-hidden="true">🎮</span>
+        <div>
+          <h3>Tus Cuentas Guardadas</h3>
+          <small>{{ accounts|length }} registrada(s)</small>
+        </div>
+      </div>
+    </div>
+
+    {% if accounts %}
+    <div class="perfil-saved-list">
+      {% for account in accounts %}
+      <article class="perfil-saved-card">
+        <div class="perfil-saved-info">
+          <div class="perfil-saved-game">
+            <b>{{ account.game.name }}</b>
+            {% if account.verified_nickname %}
+              <span class="perfil-sec-pill is-lime">✓ {{ account.verified_nickname }}</span>
+            {% endif %}
+          </div>
+          {% if account.alias %}
+            <strong class="perfil-saved-alias">{{ account.alias }}</strong>
+          {% endif %}
+          <div class="perfil-saved-ids">
+            <span>{{ account.game.user_id_label }}: <code>{{ account.player_user_id }}</code></span>
+            {% if account.player_zone_id %}
+              <span>{{ account.game.zone_id_label|default:"Zona" }}: <code>{{ account.player_zone_id }}</code></span>
+            {% endif %}
+          </div>
+        </div>
+        <div class="perfil-saved-actions">
+          <a class="perfil-cta-btn perfil-btn-sm" href="{% url 'store:recharge_game' account.game.slug %}?uid={{ account.player_user_id|urlencode }}{% if account.player_zone_id %}&amp;zone={{ account.player_zone_id|urlencode }}{% endif %}">Recargar ↗</a>
+          <a class="button button-quiet perfil-btn-sm" href="?edit={{ account.pk }}">Editar</a>
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="account_id" value="{{ account.pk }}">
+            <button type="submit" class="perfil-delete-btn">Eliminar</button>
+          </form>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="perfil-empty-inline">
+      <p>Todavía no has guardado ningún ID de juego. Agrega tu cuenta favorita para agilizar tus recargas.</p>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{{ games_meta|json_script:"saved-games-meta" }}
+{% endblock %}

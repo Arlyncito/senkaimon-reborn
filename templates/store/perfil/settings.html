@@ -1,0 +1,147 @@
+{% extends "store/perfil/base_perfil.html" %}
+{% block perfil_title %}Ajustes y Seguridad{% endblock %}
+{% block perfil_content %}
+<header class="perfil-page-head">
+  <div>
+    <span class="perfil-modal-eyebrow">CONFIGURACIÓN DE PERFIL Y SEGURIDAD</span>
+    <h1>Ajustes de Cuenta</h1>
+    <p>Actualiza tu avatar, datos personales, agencia ZOOM/MRW y contraseña de acceso.</p>
+  </div>
+</header>
+
+<div class="perfil-two-col-split">
+  <section class="perfil-panel">
+    <div class="perfil-panel-head">
+      <div class="perfil-panel-title-wrap">
+        <span class="perfil-panel-icon is-lime" aria-hidden="true">👤</span>
+        <div>
+          <h3>Datos Personales y Avatar</h3>
+          <small>Usados para agilizar tus pedidos y envíos</small>
+        </div>
+      </div>
+    </div>
+
+    <form method="post" enctype="multipart/form-data" class="perfil-form-stack">
+      {% csrf_token %}
+      <input type="hidden" name="form_type" value="profile">
+      {% if profile_form.non_field_errors %}
+        <div class="perfil-alert perfil-alert--error">{{ profile_form.non_field_errors }}</div>
+      {% endif %}
+
+      <div class="form-field">
+        <label for="{{ profile_form.avatar.id_for_label }}">{{ profile_form.avatar.label }}</label>
+        {{ profile_form.avatar }}
+        <small class="perfil-field-hint">PNG, JPG o WEBP hasta 4 MB.</small>
+        {% for err in profile_form.avatar.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+      </div>
+
+      <div class="perfil-form-row">
+        <div class="form-field">
+          <label for="{{ profile_form.first_name.id_for_label }}">{{ profile_form.first_name.label }}</label>
+          {{ profile_form.first_name }}
+          {% for err in profile_form.first_name.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+        </div>
+        <div class="form-field">
+          <label for="{{ profile_form.last_name.id_for_label }}">{{ profile_form.last_name.label }}</label>
+          {{ profile_form.last_name }}
+          {% for err in profile_form.last_name.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+        </div>
+      </div>
+
+      <div class="perfil-form-row">
+        <div class="form-field">
+          <label for="{{ profile_form.email.id_for_label }}">{{ profile_form.email.label }}</label>
+          {{ profile_form.email }}
+          {% for err in profile_form.email.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+        </div>
+        <div class="form-field">
+          <label for="{{ profile_form.phone.id_for_label }}">WhatsApp / Teléfono</label>
+          {{ profile_form.phone }}
+          {% for err in profile_form.phone.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label for="{{ profile_form.national_id.id_for_label }}">{{ profile_form.national_id.label }}</label>
+        {{ profile_form.national_id }}
+        {% for err in profile_form.national_id.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+      </div>
+
+      <div class="form-field">
+        <label>{{ profile_form.preferred_carrier.label }}</label>
+        <div class="perfil-radio-row">
+          {% for choice in profile_form.preferred_carrier %}
+            <label class="perfil-radio-pill">{{ choice.tag }}<span>{{ choice.choice_label }}</span></label>
+          {% endfor %}
+        </div>
+        {% for err in profile_form.preferred_carrier.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+      </div>
+
+      <div class="form-field">
+        <label for="{{ profile_form.preferred_agency.id_for_label }}">{{ profile_form.preferred_agency.label }}</label>
+        {{ profile_form.preferred_agency }}
+        {% for err in profile_form.preferred_agency.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+      </div>
+
+      <button type="submit" class="perfil-cta-btn">Guardar datos de perfil</button>
+    </form>
+  </section>
+
+  <section class="perfil-panel" id="seguridad">
+    <div class="perfil-panel-head">
+      <div class="perfil-panel-title-wrap">
+        <span class="perfil-panel-icon is-lime" aria-hidden="true">🔒</span>
+        <div>
+          <h3>Seguridad y Contraseña</h3>
+          <small>Mantén tu cuenta protegida en Senkaimon Reborn</small>
+        </div>
+      </div>
+    </div>
+
+    <div class="perfil-sec-summary">
+      <div class="perfil-security-row">
+        <div>
+          <span>Estado de verificación</span>
+          <small>Perfil de cliente registrado</small>
+        </div>
+        <span class="perfil-sec-pill {% if profile.account_verified or profile.phone and profile.national_id %}is-lime{% else %}is-amber{% endif %}">
+          {% if profile.account_verified or profile.phone and profile.national_id %}VERIFICADA{% else %}PENDIENTE{% endif %}
+        </span>
+      </div>
+      <div class="perfil-security-row">
+        <div>
+          <span>Segundo factor (2FA)</span>
+          <small>Verificación adicional de sesión</small>
+        </div>
+        <span class="perfil-sec-pill {% if profile.two_factor_enabled %}is-lime{% else %}is-amber{% endif %}">
+          {% if profile.two_factor_enabled %}ACTIVO{% else %}INACTIVO{% endif %}
+        </span>
+      </div>
+    </div>
+
+    <form method="post" class="perfil-form-stack">
+      {% csrf_token %}
+      <input type="hidden" name="form_type" value="password">
+      {% if password_form.non_field_errors %}
+        <div class="perfil-alert perfil-alert--error">{{ password_form.non_field_errors }}</div>
+      {% endif %}
+      <div class="form-field">
+        <label for="{{ password_form.old_password.id_for_label }}">{{ password_form.old_password.label }}</label>
+        {{ password_form.old_password }}
+        {% for err in password_form.old_password.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+      </div>
+      <div class="form-field">
+        <label for="{{ password_form.new_password1.id_for_label }}">{{ password_form.new_password1.label }}</label>
+        {{ password_form.new_password1 }}
+        {% for err in password_form.new_password1.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+      </div>
+      <div class="form-field">
+        <label for="{{ password_form.new_password2.id_for_label }}">{{ password_form.new_password2.label }}</label>
+        {{ password_form.new_password2 }}
+        {% for err in password_form.new_password2.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+      </div>
+      <button type="submit" class="button button-quiet">Actualizar contraseña</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

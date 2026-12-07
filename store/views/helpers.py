@@ -131,7 +131,7 @@ def serialize_product(product):
         "availability": product.availability_status.name if product.availability_status_id else "",
         "condition": product.condition_status.name if product.condition_status_id else "",
         "warranty": product.warranty,
-        "role": product_role(product) if product.department.code == Department.COMPONENTS else None,
+        "role": product_role(product) if product.department.code in (Department.COMPONENTS, Department.PERIPHERALS) else None,
         "specs": product.specs if isinstance(product.specs, dict) else {},
         "required_fields": product.required_fields if isinstance(product.required_fields, list) else [],
         "order_fields": extract_order_field_definitions(product),

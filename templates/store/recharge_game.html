@@ -34,6 +34,7 @@
     data-requires-server="{{ game.requires_server|yesno:'true,false' }}"
     data-user-label="{{ game.user_id_label }}"
     data-zone-label="{{ game.zone_id_label|default:'Zone ID' }}"
+    data-prefill-pkg="{{ prefill_pkg|default:'' }}"
   >
     <div class="topup-steps-col">
       <div class="topup-step-card">
@@ -44,15 +45,36 @@
             <p>Ingresa tu cuenta exacta y verifícala antes de seleccionar tu paquete.</p>
           </div>
         </div>
+        {% if saved_game_accounts %}
+        <div class="topup-saved-ids">
+          <div class="topup-saved-ids-head">
+            <span>Tus IDs guardados para {{ game.name }}</span>
+            <a href="{% url 'store:profile_game_accounts' %}">Gestionar →</a>
+          </div>
+          <div class="topup-saved-pills">
+            {% for acct in saved_game_accounts %}
+            <button
+              type="button"
+              class="topup-saved-pill"
+              data-saved-uid="{{ acct.player_user_id }}"
+              data-saved-zone="{{ acct.player_zone_id }}"
+            >
+              <strong>{{ acct.alias|default:acct.verified_nickname|default:acct.player_user_id }}</strong>
+              <small>{{ acct.player_user_id }}{% if acct.player_zone_id %} · {{ acct.player_zone_id }}{% endif %}</small>
+            </button>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
         <div class="topup-player-inputs {% if game.requires_zone_id or game.requires_server %}has-zone{% endif %}">
           <div class="form-field">
             <label for="topup-user-id">{{ game.user_id_label }} <span aria-hidden="true">*</span></label>
-            <input id="topup-user-id" type="text" maxlength="80" autocomplete="off" placeholder="Ingresa tu {{ game.user_id_label }}">
+            <input id="topup-user-id" type="text" maxlength="80" autocomplete="off" value="{{ prefill_uid|default:'' }}" placeholder="Ingresa tu {{ game.user_id_label }}">
           </div>
           {% if game.requires_zone_id %}
           <div class="form-field">
             <label for="topup-zone-id">{{ game.zone_id_label|default:"Zone ID" }} <span aria-hidden="true">*</span></label>
-            <input id="topup-zone-id" type="text" maxlength="40" autocomplete="off" placeholder="Ej. 1234">
+            <input id="topup-zone-id" type="text" maxlength="40" autocomplete="off" value="{{ prefill_zone|default:'' }}" placeholder="Ej. 1234">
           </div>
           {% elif game.requires_server %}
           <div class="form-field">
@@ -60,7 +82,7 @@
             <select id="topup-server">
               <option value="">Selecciona tu servidor</option>
               {% for srv in game.server_options %}
-              <option value="{{ srv }}">{{ srv }}</option>
+              <option value="{{ srv }}"{% if prefill_zone == srv %} selected{% endif %}>{{ srv }}</option>
               {% endfor %}
             </select>
           </div>

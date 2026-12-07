@@ -179,6 +179,25 @@ export function initDirectTopUp(cart: CartController): void {
     void verifyPlayerId();
   });
 
+  // Saved game account pills (1-click autofill + instant verify)
+  const savedPills = $$<HTMLButtonElement>(".topup-saved-pill", studio);
+  savedPills.forEach((pill) => {
+    pill.addEventListener("click", () => {
+      savedPills.forEach((btn) => btn.classList.remove("is-selected"));
+      pill.classList.add("is-selected");
+      const uid = pill.dataset.savedUid || "";
+      const zone = pill.dataset.savedZone || "";
+      if (userInput) userInput.value = uid;
+      if (requiresServer && serverSelect && zone) {
+        serverSelect.value = zone;
+      } else if (requiresZone && zoneInput) {
+        zoneInput.value = zone;
+      }
+      clearVerification();
+      void verifyPlayerId();
+    });
+  });
+
   packageButtons.forEach((button) => {
     button.addEventListener("click", () => {
       packageButtons.forEach((btn) => {
@@ -228,11 +247,21 @@ export function initDirectTopUp(cart: CartController): void {
     cart.showCart(true);
   });
 
-  // Auto-select first available package for quick visual clarity
-  const firstAvailable = packageButtons.find((btn) => !btn.disabled);
-  if (firstAvailable) {
-    firstAvailable.click();
+  // Auto-select prefilled package (Repeat flow) or first available package
+  const prefillPkg = Number(studio.dataset.prefillPkg || 0);
+  const matchingPkg = prefillPkg
+    ? packageButtons.find((btn) => !btn.disabled && Number(btn.dataset.topupPackage) === prefillPkg)
+    : undefined;
+  const initialPkg = matchingPkg || packageButtons.find((btn) => !btn.disabled);
+  if (initialPkg) {
+    initialPkg.click();
   } else {
     renderSummary();
+  }
+  if (userInput?.value.trim()) {
+    const hasRequiredZone = (!requiresZone && !requiresServer) || Boolean(getPlayerPayload().zone_or_server);
+    if (hasRequiredZone) {
+      void verifyPlayerId();
+    }
   }
 }

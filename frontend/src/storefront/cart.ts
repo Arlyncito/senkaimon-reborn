@@ -38,6 +38,8 @@ export class CartController {
   private cart: CartLine[] = [];
   private lastFocusedTrigger: HTMLElement | null = null;
   private readonly catalog: Map<number, StoreProduct>;
+  private appliedCouponCode = "";
+  private appliedCouponDiscount = 0;
 
   constructor(catalog: Map<number, StoreProduct>) {
     this.catalog = catalog;
@@ -119,6 +121,84 @@ export class CartController {
       this.showCart(false);
     });
 
+    const couponFieldWrap = $<HTMLElement>(".cart-coupon-field");
+    const couponInput = $<HTMLInputElement>("#order-coupon-input");
+    const applyCouponBtn = $<HTMLButtonElement>("#apply-coupon-btn");
+    const couponStatus = $("#order-coupon-status");
+
+    couponInput?.addEventListener("input", () => {
+      if (this.appliedCouponCode && couponInput.value.trim().toUpperCase() !== this.appliedCouponCode) {
+        this.appliedCouponCode = "";
+        this.appliedCouponDiscount = 0;
+        if (couponStatus) {
+          couponStatus.hidden = true;
+          couponStatus.textContent = "";
+          couponStatus.classList.remove("is-valid", "is-error");
+        }
+        this.render();
+      }
+    });
+
+    applyCouponBtn?.addEventListener("click", async () => {
+      const validateUrl = couponFieldWrap?.dataset.couponValidateUrl || "/api/perfil/validar-cupon/";
+      const rawCode = couponInput?.value.trim().toUpperCase() || "";
+      if (!rawCode) {
+        this.appliedCouponCode = "";
+        this.appliedCouponDiscount = 0;
+        if (couponStatus) {
+          couponStatus.hidden = false;
+          couponStatus.classList.remove("is-valid");
+          couponStatus.classList.add("is-error");
+          couponStatus.textContent = "Ingresa un código de cupón.";
+        }
+        this.render();
+        return;
+      }
+      const subtotalAfterTier = this.computeAfterTierTotal();
+      setButtonLoading(applyCouponBtn, true, "…");
+      try {
+        const res = await fetch(validateUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": csrfToken(),
+          },
+          body: JSON.stringify({ code: rawCode, subtotal: subtotalAfterTier.toFixed(2) }),
+        });
+        const data = (await res.json()) as {
+          valid?: boolean;
+          code?: string;
+          discount?: string;
+          error?: string;
+        };
+        if (!res.ok || !data.valid) {
+          throw new Error(data.error || "Cupón no válido.");
+        }
+        this.appliedCouponCode = data.code || rawCode;
+        this.appliedCouponDiscount = Number(data.discount || 0);
+        if (couponInput) couponInput.value = this.appliedCouponCode;
+        if (couponStatus) {
+          couponStatus.hidden = false;
+          couponStatus.classList.remove("is-error");
+          couponStatus.classList.add("is-valid");
+          couponStatus.textContent = `Cupón ${this.appliedCouponCode} aplicado (−${money(this.appliedCouponDiscount)})`;
+        }
+        this.render();
+      } catch (err) {
+        this.appliedCouponCode = "";
+        this.appliedCouponDiscount = 0;
+        if (couponStatus) {
+          couponStatus.hidden = false;
+          couponStatus.classList.remove("is-valid");
+          couponStatus.classList.add("is-error");
+          couponStatus.textContent = err instanceof Error ? err.message : "No se pudo validar el cupón.";
+        }
+        this.render();
+      } finally {
+        setButtonLoading(applyCouponBtn, false);
+      }
+    });
+
     this.render();
   }
 
@@ -183,6 +263,14 @@ export class CartController {
     }
   }
 
+  private computeAfterTierTotal(): number {
+    const total = this.cart.reduce((sum, line) => sum + line.price * line.quantity, 0);
+    const tierPerkNode = $<HTMLElement>("[data-tier-discount-percent]");
+    const tierPercent = Number(tierPerkNode?.dataset.tierDiscountPercent || 0);
+    const tierSavings = tierPercent > 0 ? Math.round(total * tierPercent) / 100 : 0;
+    return Math.max(0, total - tierSavings);
+  }
+
   render(): void {
     this.cart = this.cart.filter(
       (line) => line && this.catalog.has(Number(line.id)) && line.quantity > 0,
@@ -236,12 +324,14 @@ export class CartController {
     const tierSavingsNode = $("#cart-tier-savings");
     const tierPercent = Number(tierPerkNode?.dataset.tierDiscountPercent || 0);
     const tierSavings = tierPercent > 0 ? Math.round(total * tierPercent) / 100 : 0;
-    const netTotal = Math.max(0, total - tierSavings);
+    const netAfterTier = this.computeAfterTierTotal();
+    const couponDiscount = this.appliedCouponCode ? Math.min(netAfterTier, this.appliedCouponDiscount) : 0;
+    const finalTotal = Math.max(0, netAfterTier - couponDiscount);
     if (countNode) countNode.textContent = String(count);
     if (drawerCountNode) drawerCountNode.textContent = String(count);
     if (tierSavingsNode) tierSavingsNode.textContent = `−${money(tierSavings)}`;
-    if (totalNode) totalNode.textContent = money(netTotal);
-    if (bagTotalNode) bagTotalNode.textContent = money(netTotal);
+    if (totalNode) totalNode.textContent = money(finalTotal);
+    if (bagTotalNode) bagTotalNode.textContent = money(netAfterTier);
     if (continueBtn) continueBtn.disabled = this.cart.length === 0;
     const checkoutTab = $<HTMLButtonElement>('[data-cart-step-tab="checkout"]');
     if (checkoutTab) checkoutTab.disabled = this.cart.length === 0;
@@ -490,6 +580,7 @@ export class CartController {
           contact_email: customerEmail,
           shipping_carrier: selectedCarrier,
           shipping_agency: shippingAgency,
+          coupon_code: this.appliedCouponCode,
           notes: noteInput?.value || "",
           items: pending.map((line) => ({
             id: line.id,
@@ -510,6 +601,10 @@ export class CartController {
         throw new Error("Se registró el pedido, pero falta preparar el enlace de WhatsApp.");
       }
       this.cart = [];
+      this.appliedCouponCode = "";
+      this.appliedCouponDiscount = 0;
+      const couponStatusEl = $("#order-coupon-status");
+      if (couponStatusEl) couponStatusEl.hidden = true;
       sessionStorage.removeItem("sr_checkout_token");
       this.render();
       checkoutForm?.reset();

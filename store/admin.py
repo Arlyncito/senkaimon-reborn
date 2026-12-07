@@ -16,6 +16,7 @@ from .models import (
     AvailabilityStatus,
     Category,
     CategorySpecification,
+    CreatorCode,
     CustomerProfile,
     Department,
     InventoryMovement,
@@ -24,6 +25,7 @@ from .models import (
     OrderInternalNote,
     OrderLineItem,
     OrderStatusHistory,
+    PointsTransaction,
     Product,
     ProductImage,
     ProductOrderField,
@@ -33,6 +35,8 @@ from .models import (
     RechargePackage,
     Review,
     ReviewModerationEvent,
+    RewardCoupon,
+    SavedGameAccount,
     StoreSettings,
     TierAuditEvent,
 )
@@ -302,3 +306,34 @@ class TierAuditEventAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(CreatorCode)
+class CreatorCodeAdmin(admin.ModelAdmin):
+    list_display = ("code", "creator_name", "bonus_points_per_order", "active", "created_at")
+    list_editable = ("bonus_points_per_order", "active")
+    search_fields = ("code", "creator_name")
+
+
+@admin.register(SavedGameAccount)
+class SavedGameAccountAdmin(admin.ModelAdmin):
+    list_display = ("user", "game", "alias", "player_user_id", "player_zone_id", "verified_nickname")
+    list_filter = ("game",)
+    search_fields = ("user__username", "player_user_id", "verified_nickname", "alias")
+    raw_id_fields = ("user",)
+
+
+@admin.register(PointsTransaction)
+class PointsTransactionAdmin(admin.ModelAdmin):
+    list_display = ("user", "kind", "points", "balance_after", "description", "created_at")
+    list_filter = ("kind", "created_at")
+    search_fields = ("user__username", "description")
+    readonly_fields = tuple(field.name for field in PointsTransaction._meta.fields)
+
+
+@admin.register(RewardCoupon)
+class RewardCouponAdmin(admin.ModelAdmin):
+    list_display = ("code", "user", "discount_amount", "min_order_total", "is_used", "expires_at")
+    list_filter = ("is_used",)
+    search_fields = ("code", "user__username")
+    raw_id_fields = ("user", "used_order")

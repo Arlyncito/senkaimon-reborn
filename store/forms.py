@@ -13,6 +13,7 @@ from .models import (
     AvailabilityStatus,
     Category,
     CategorySpecification,
+    CreatorCode,
     CustomerProfile,
     Department,
     LoyaltyTier,
@@ -20,6 +21,7 @@ from .models import (
     ProductImage,
     ProductCondition,
     Review,
+    SavedGameAccount,
     StoreSettings,
     InventoryMovement,
     Order,
@@ -45,6 +47,36 @@ class ProductForm(forms.ModelForm):
     category = CategoryChoiceField(
         queryset=Category.objects.none(), label="categoría / subcategoría"
     )
+    initial_stock_quantity = forms.IntegerField(
+        label="Existencias iniciales",
+        required=False,
+        min_value=0,
+        max_value=100000,
+        initial=0,
+        help_text="Opcional al crear un producto con control de inventario (luego se gestiona en Inventario).",
+    )
+    section_groups = (
+        (
+            "1. Identificación y Categoría",
+            ("sku", "name", "department", "category", "brand", "model_name", "description"),
+        ),
+        (
+            "2. Precios y Promoción",
+            ("price", "sale_price", "sale_starts_at", "sale_ends_at", "condition_status", "availability_status", "featured", "active"),
+        ),
+        (
+            "3. Inventario y Stock",
+            ("inventory_mode", "stock_minimum", "stock_maximum", "initial_stock_quantity"),
+        ),
+        (
+            "4. Garantía",
+            ("warranty",),
+        ),
+        (
+            "5. Imagen Principal de Portada",
+            ("image",),
+        ),
+    )
 
     class Meta:
         model = Product
@@ -53,13 +85,11 @@ class ProductForm(forms.ModelForm):
             "description", "price", "sale_price", "sale_starts_at", "sale_ends_at",
             "condition_status", "availability_status",
             "featured", "active", "image", "warranty",
-            "game", "platform", "region", "digital_type", "required_fields",
             "inventory_mode", "stock_minimum", "stock_maximum",
         )
         widgets = {
             "description": forms.Textarea(attrs={"rows": 3}),
-            "warranty": forms.Textarea(attrs={"rows": 2}),
-            "required_fields": forms.Textarea(attrs={"rows": 2, "placeholder": '["ID de jugador", "Región"]'}),
+            "warranty": forms.Textarea(attrs={"rows": 2, "placeholder": "Ej. 1 año de garantía directa por defectos de fábrica."}),
             "inventory_mode": forms.Select(),
             "sale_starts_at": forms.DateTimeInput(
                 attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"
@@ -96,9 +126,20 @@ class ProductForm(forms.ModelForm):
             selected_department = self.instance.department_id
         if selected_department:
             categories = categories.filter(department_id=selected_department)
-        self.fields["category"].queryset = categories.order_by(
-            "department__position", "position", "name"
-        )
+            self.fields["category"].empty_label = "Selecciona una categoría"
+            self.fields["category"].queryset = categories.order_by(
+                "department__position", "position", "name"
+            )
+        else:
+            self.fields["category"].empty_label = "Primero elige un departamento"
+            self.fields["category"].queryset = Category.objects.none()
+
+        if self.instance and self.instance.pk:
+            self.fields.pop("initial_stock_quantity", None)
+            self.section_groups = tuple(
+                (title, tuple(f for f in fields if f != "initial_stock_quantity"))
+                for title, fields in self.section_groups
+            )
         self.fields["condition_status"].queryset = ProductCondition.objects.filter(active=True)
         if self.instance and self.instance.pk and self.instance.condition_status_id:
             self.fields["condition_status"].queryset = ProductCondition.objects.filter(
@@ -202,6 +243,12 @@ class ProductForm(forms.ModelForm):
             self.add_error("category", "La categoría debe pertenecer al departamento seleccionado.")
         if "required_fields" in cleaned and not isinstance(cleaned["required_fields"], list):
             self.add_error("required_fields", "Usa una lista JSON de datos requeridos.")
+        initial_stock = cleaned.get("initial_stock_quantity") or 0
+        if initial_stock > 0 and cleaned.get("inventory_mode") == Product.InventoryMode.NONE:
+            self.add_error(
+                "initial_stock_quantity",
+                "Selecciona un modo de control de inventario antes de cargar existencias iniciales.",
+            )
         specifications = dict(self.instance.specs) if isinstance(self.instance.specs, dict) else {}
         for definition in self.specification_definitions:
             value = cleaned.get(f"spec__{definition.key}")
@@ -372,12 +419,12 @@ class RechargePackageForm(forms.ModelForm):
 
 RechargeGameFieldFormSet = inlineformset_factory(
     RechargeGame, RechargeGameField, form=RechargeGameFieldForm,
-    extra=1, can_delete=True,
+    extra=0, can_delete=True,
 )
 
 RechargePackageFormSet = inlineformset_factory(
     RechargeGame, RechargePackage, form=RechargePackageForm,
-    extra=1, can_delete=True,
+    extra=0, can_delete=True,
 )
 
 
@@ -908,6 +955,10 @@ class CustomerProfileForm(forms.Form):
         required=False,
         widget=forms.TextInput(attrs={"placeholder": "Ej. Agencia ZOOM Chacaíto, Caracas"}),
     )
+    avatar = forms.ImageField(
+        label="Avatar de cuenta",
+        required=False,
+    )
 
     def __init__(self, *args, user, **kwargs):
         self.user = user
@@ -947,6 +998,66 @@ class CustomerProfileForm(forms.Form):
         if len(digits) < 6 or not re.fullmatch(r"[VEJPG]?-?[\d.\s]{5,18}", value):
             raise forms.ValidationError("Ingresa una cédula válida (ejemplo: V-25123456).")
         return value
+
+    def clean_avatar(self):
+        uploaded = self.cleaned_data.get("avatar")
+        if not uploaded:
+            return None
+        return sanitize_uploaded_image(
+            uploaded, max_bytes=4 * 1024 * 1024, field_label="El avatar"
+        )
+
+
+class CreatorCodeForm(forms.Form):
+    code = forms.CharField(
+        label="Código de creador o partner",
+        max_length=40,
+        widget=forms.TextInput(
+            attrs={
+                "placeholder": "Ej. SENKAI2026",
+                "autocomplete": "off",
+            }
+        ),
+    )
+
+    def clean_code(self):
+        return (self.cleaned_data.get("code") or "").strip().upper()
+
+
+class SavedGameAccountForm(forms.ModelForm):
+    class Meta:
+        model = SavedGameAccount
+        fields = ("game", "alias", "player_user_id", "player_zone_id")
+        widgets = {
+            "alias": forms.TextInput(attrs={"placeholder": "Ej. Cuenta principal"}),
+            "player_user_id": forms.TextInput(attrs={"placeholder": "ID / UID / Player Tag"}),
+            "player_zone_id": forms.TextInput(attrs={"placeholder": "Zone ID o Servidor (si aplica)"}),
+        }
+        labels = {
+            "game": "Juego",
+            "alias": "Alias o etiqueta (opcional)",
+            "player_user_id": "ID de jugador / UID",
+            "player_zone_id": "Zone ID / Servidor",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["game"].queryset = RechargeGame.objects.filter(active=True).order_by("position", "name")
+        self.fields["player_zone_id"].required = False
+
+    def clean(self):
+        cleaned = super().clean()
+        game = cleaned.get("game")
+        user_id = (cleaned.get("player_user_id") or "").strip()
+        zone_id = (cleaned.get("player_zone_id") or "").strip()
+        cleaned["player_user_id"] = user_id
+        cleaned["player_zone_id"] = zone_id
+        if not user_id:
+            self.add_error("player_user_id", "Ingresa el ID de jugador.")
+        if game and (game.requires_zone_id or game.requires_server) and not zone_id:
+            label = game.zone_id_label or ("Servidor" if game.requires_server else "Zone ID")
+            self.add_error("player_zone_id", f"Este juego requiere indicar «{label}».")
+        return cleaned
 
 
 class LoyaltyTierForm(forms.ModelForm):

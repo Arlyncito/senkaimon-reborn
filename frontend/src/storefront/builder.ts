@@ -38,14 +38,18 @@ export function initBuilder(
     ["cooling", "Refrigeración"],
     ["case", "Gabinete"],
     ["fans", "Ventiladores"],
-    ["accessories", "Accesorios"],
+    ["accessories", "Periféricos"],
   ];
 
   let products: StoreProduct[] = [];
   try {
     const parsed = JSON.parse(script.textContent || "[]") as Array<Record<string, unknown>>;
     products = parsed
-      .filter((product) => product.department === "components" && product.stock)
+      .filter(
+        (product) =>
+          (product.department === "components" || product.department === "peripherals") &&
+          Boolean(product.stock),
+      )
       .map((product) => ({
         ...(product as unknown as StoreProduct),
         id: Number(product.id),
@@ -64,27 +68,110 @@ export function initBuilder(
   let summaryRequest = 0;
 
   const isMultiple = (role: string) => role === "fans" || role === "accessories";
+  const multiSelections: Record<string, number[]> = { fans: [], accessories: [] };
+
+  const buildMultiOptionsHtml = (role: string, label: string, choices: StoreProduct[]) => {
+    const selectedSet = new Set(multiSelections[role] || []);
+    const placeholder = choices.length
+      ? role === "accessories"
+        ? "＋ Agregar periférico o accesorio…"
+        : `＋ Agregar ${escapeHtml(label.toLowerCase())}…`
+      : `Sin ${escapeHtml(label.toLowerCase())} disponibles`;
+    const optionMarkup = (product: StoreProduct) => {
+      const added = selectedSet.has(product.id);
+      return `<option value="${product.id}" ${added ? "disabled" : ""}>${escapeHtml(product.name)} · ${money(product.price)}${added ? " (añadido)" : ""}</option>`;
+    };
+    if (role === "accessories" && choices.length) {
+      const byCategory = new Map<string, StoreProduct[]>();
+      choices.forEach((product) => {
+        const groupLabel = product.category || "Periféricos";
+        const group = byCategory.get(groupLabel) || [];
+        group.push(product);
+        byCategory.set(groupLabel, group);
+      });
+      return (
+        `<option value="">${placeholder}</option>` +
+        [...byCategory.entries()]
+          .map(
+            ([groupLabel, groupProducts]) =>
+              `<optgroup label="${escapeHtml(groupLabel)}">${groupProducts.map(optionMarkup).join("")}</optgroup>`,
+          )
+          .join("")
+      );
+    }
+    return `<option value="">${placeholder}</option>${choices.map(optionMarkup).join("")}`;
+  };
+
+  const syncMultiUi = (role: string) => {
+    const label = roles.find(([key]) => key === role)?.[1] || role;
+    const choices = products.filter((product) => product.role === role && product.stock);
+    const select = $<HTMLSelectElement>(`[data-builder-add-role="${role}"]`, slots);
+    if (select) {
+      select.innerHTML = buildMultiOptionsHtml(role, label, choices);
+      select.value = "";
+    }
+    const listEl = $<HTMLElement>(`[data-multi-list="${role}"]`, slots);
+    if (!listEl) return;
+    const selectedIds = multiSelections[role] || [];
+    if (!selectedIds.length) {
+      listEl.innerHTML = `<p class="builder-multi-hint">Elige de la lista y se irán sumando aquí abajo.</p>`;
+      return;
+    }
+    listEl.innerHTML = selectedIds
+      .map((id) => {
+        const product = products.find((item) => item.id === id);
+        if (!product) return "";
+        return `<div class="builder-multi-item">
+          <div class="builder-multi-item-copy">
+            <span class="builder-multi-badge">${escapeHtml(product.category || label)}</span>
+            <b class="builder-multi-name">${escapeHtml(product.name)}</b>
+          </div>
+          <div class="builder-multi-item-end">
+            <strong class="builder-multi-price">${money(product.price)}</strong>
+            <button type="button" class="builder-multi-remove" data-multi-remove="${escapeHtml(role)}" data-multi-id="${product.id}" aria-label="Quitar ${escapeHtml(product.name)}">×</button>
+          </div>
+        </div>`;
+      })
+      .join("");
+  };
 
   const getState = (): Record<string, number[]> =>
     Object.fromEntries(
       roles.map(([role]) => {
+        if (isMultiple(role)) {
+          return [role, [...(multiSelections[role] || [])]];
+        }
         const select = $<HTMLSelectElement>(`[data-builder-role="${role}"]`, slots);
         if (!select) return [role, []];
-        const values = isMultiple(role)
-          ? [...select.selectedOptions].map((option) => Number(option.value))
-          : select.value
-            ? [Number(select.value)]
-            : [];
-        return [role, values];
+        return [role, select.value ? [Number(select.value)] : []];
       }),
     );
 
   const setState = (state: Record<string, unknown>): number => {
     let missing = 0;
     roles.forEach(([role]) => {
-      const select = $<HTMLSelectElement>(`[data-builder-role="${role}"]`, slots);
       const raw = state?.[role];
       const values = Array.isArray(raw) ? raw.map(String) : [];
+      if (isMultiple(role)) {
+        const availableIds = new Set(
+          products
+            .filter((product) => product.role === role && product.stock)
+            .map((product) => String(product.id)),
+        );
+        const kept: number[] = [];
+        values.forEach((value) => {
+          if (availableIds.has(value)) {
+            const num = Number(value);
+            if (!kept.includes(num)) kept.push(num);
+          } else {
+            missing += 1;
+          }
+        });
+        multiSelections[role] = kept;
+        syncMultiUi(role);
+        return;
+      }
+      const select = $<HTMLSelectElement>(`[data-builder-role="${role}"]`, slots);
       if (!select) return;
       const available = new Set([...select.options].map((option) => option.value));
       missing += values.filter((value) => !available.has(value)).length;
@@ -110,10 +197,19 @@ export function initBuilder(
         .map(([role, label], index) => {
           const choices = products.filter((product) => product.role === role && product.stock);
           const multiple = isMultiple(role);
+          if (multiple) {
+            return `<div class="builder-slot builder-slot-multi">
+              <label for="builder-${index}">${label} <small class="builder-slot-sub">(puedes añadir varios)</small></label>
+              <select id="builder-${index}" data-builder-add-role="${role}" aria-label="${escapeHtml(label)}, selecciona para añadir">
+                ${buildMultiOptionsHtml(role, label, choices)}
+              </select>
+              <div class="builder-multi-list" data-multi-list="${role}"></div>
+            </div>`;
+          }
           return `<div class="builder-slot">
-            <label for="builder-${index}">${label}${multiple ? " (puedes elegir varios)" : ""}</label>
-            <select id="builder-${index}" data-builder-role="${role}" ${multiple ? `multiple aria-label="${escapeHtml(label)}, puedes elegir varios"` : ""}>
-              ${multiple ? "" : `<option value="">${choices.length ? `Selecciona ${escapeHtml(label.toLowerCase())}` : `Sin ${escapeHtml(label.toLowerCase())} disponibles`}</option>`}
+            <label for="builder-${index}">${label}</label>
+            <select id="builder-${index}" data-builder-role="${role}">
+              <option value="">${choices.length ? `Selecciona ${escapeHtml(label.toLowerCase())}` : `Sin ${escapeHtml(label.toLowerCase())} disponibles`}</option>
               ${choices.map((product) => `<option value="${product.id}">${escapeHtml(product.name)} · ${money(product.price)}</option>`).join("")}
             </select>
           </div>`;
@@ -269,7 +365,29 @@ export function initBuilder(
   };
 
   renderSlots();
-  slots.addEventListener("change", () => void update());
+  slots.addEventListener("change", (event) => {
+    const target = event.target as HTMLElement | null;
+    if (target instanceof HTMLSelectElement && target.dataset.builderAddRole) {
+      const role = target.dataset.builderAddRole;
+      const id = Number(target.value);
+      if (id > 0) {
+        const list = multiSelections[role] || (multiSelections[role] = []);
+        if (!list.includes(id)) list.push(id);
+        syncMultiUi(role);
+      }
+    }
+    void update();
+  });
+  slots.addEventListener("click", (event) => {
+    const removeBtn = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-multi-remove]");
+    if (!removeBtn) return;
+    const role = removeBtn.dataset.multiRemove || "";
+    const id = Number(removeBtn.dataset.multiId);
+    if (!role || !id) return;
+    multiSelections[role] = (multiSelections[role] || []).filter((item) => item !== id);
+    syncMultiUi(role);
+    void update();
+  });
 
   const loadProducts = async () => {
     if (loaded) return;
@@ -300,7 +418,9 @@ export function initBuilder(
           required: Array.isArray(product.required_fields) ? (product.required_fields as string[]) : [],
         }));
         registerProducts(allProducts);
+        const preservedState = getState();
         renderSlots();
+        setState(preservedState);
 
         const shared = new URLSearchParams(location.search).get("config");
         if (shared) {

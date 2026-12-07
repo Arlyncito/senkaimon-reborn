@@ -18,9 +18,28 @@ export function initAdminCatalogForm(): void {
   const fields = $("#category-specification-fields");
   const fieldUrl = form.dataset.categoryFieldsUrl || "";
   const categoryUrl = form.dataset.categoryOptionsUrl || "";
+  const progressPill = $("#editor-progress-pill");
+  const dirtyStatus = $("#editor-dirty-status");
 
   let specController: AbortController | null = null;
   let deptController: AbortController | null = null;
+
+  const updateProgress = () => {
+    if (!progressPill) return;
+    const requiredSelectors = ["#id_sku", "#id_name", "#id_department", "#id_category", "#id_price", "#id_condition_status", "#id_availability_status"];
+    const total = requiredSelectors.length;
+    const filled = requiredSelectors.filter((sel) => {
+      const el = $<HTMLInputElement | HTMLSelectElement>(sel, form);
+      return Boolean(el && el.value.trim());
+    }).length;
+    progressPill.textContent = `${filled}/${total} obligatorios`;
+    progressPill.classList.toggle("is-complete", filled === total);
+  };
+
+  if (department && category && !department.value) {
+    category.disabled = true;
+    category.innerHTML = '<option value="">Primero elige un departamento</option>';
+  }
 
   const currentValues = () =>
     new Map(
@@ -91,11 +110,14 @@ export function initAdminCatalogForm(): void {
   const renderDepartmentCategories = async () => {
     if (!category || !department || !categoryUrl) return;
     if (!department.value) {
-      category.innerHTML = '<option value="">---------</option>';
+      category.disabled = true;
+      category.innerHTML = '<option value="">Primero elige un departamento</option>';
       await renderCategoryFields();
+      updateProgress();
       return;
     }
 
+    category.disabled = false;
     deptController?.abort();
     deptController = new AbortController();
 
@@ -110,10 +132,11 @@ export function initAdminCatalogForm(): void {
       error?: string;
     };
     if (!response.ok) throw new Error(result.error || "No se pudieron cargar las categorías.");
-    category.innerHTML = `<option value="">---------</option>${result.categories
+    category.innerHTML = `<option value="">Selecciona una categoría</option>${result.categories
       .map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.label)}</option>`)
       .join("")}`;
     await renderCategoryFields();
+    updateProgress();
   };
 
   const showFieldError = (error: unknown) => {
@@ -131,18 +154,33 @@ export function initAdminCatalogForm(): void {
 
   category?.addEventListener("change", () => {
     void renderCategoryFields().catch(showFieldError);
+    updateProgress();
+  });
+
+  form.addEventListener("input", () => {
+    updateProgress();
+    if (dirtyStatus) {
+      dirtyStatus.textContent = "Tienes cambios sin guardar";
+      dirtyStatus.classList.add("is-dirty");
+    }
   });
 
   form.addEventListener("change", (event) => {
+    updateProgress();
     const input = event.target;
     if (!(input instanceof HTMLInputElement) || input.type !== "file" || !input.files?.[0]) return;
-    const preview = input.closest(".product-image-form")?.querySelector<HTMLImageElement>(".admin-image-preview");
+    const preview =
+      input.id === "id_image"
+        ? $<HTMLImageElement>("#main-product-image-preview")
+        : input.closest(".product-image-form")?.querySelector<HTMLImageElement>(".admin-image-preview");
     if (!preview) return;
     if (preview.dataset.previewUrl) URL.revokeObjectURL(preview.dataset.previewUrl);
     preview.dataset.previewUrl = URL.createObjectURL(input.files[0]);
     preview.src = preview.dataset.previewUrl;
     preview.hidden = false;
   });
+
+  updateProgress();
 }
 
 initAdminCatalogForm();

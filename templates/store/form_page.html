@@ -2,21 +2,59 @@
 {% load static %}
 {% block title %}{{ title }} · SENKAIMON{% endblock %}
 {% block admin_content %}
-<div class="admin-welcome"><div><span class="eyebrow">CONFIGURACIÓN</span><h1>{{ title }}</h1><p>Los cambios se guardan en la base de datos de la tienda.</p></div><div class="admin-form-actions">{% if preview_url %}<a class="button button-green" href="{{ preview_url }}" target="_blank" rel="noopener">Previsualizar producto ↗</a>{% endif %}<a class="button button-quiet" href="{% url back_url %}">← Volver</a></div></div>
+<div class="admin-welcome">
+  <div>
+    <span class="eyebrow">CONFIGURACIÓN</span>
+    <h1>{{ title }}</h1>
+    <p>Los cambios se guardan en la base de datos de la tienda.</p>
+  </div>
+  <div class="admin-form-actions">
+    {% if specification_schema_url %}
+      <span class="admin-editor-progress" id="editor-progress-pill">Completando…</span>
+    {% endif %}
+    {% if preview_url %}<a class="button button-green" href="{{ preview_url }}" target="_blank" rel="noopener">Previsualizar producto ↗</a>{% endif %}
+    <a class="button button-quiet" href="{% url back_url %}">← Volver</a>
+  </div>
+</div>
+
+{% if specification_schema_url and form.section_groups %}
+<nav class="admin-section-nav" aria-label="Secciones del editor de producto">
+  {% for section_title, section_fields in form.section_groups %}
+    <a class="admin-section-pill" href="#sec-{{ forloop.counter }}">{{ section_title }}</a>
+  {% endfor %}
+  <a class="admin-section-pill" href="#category-specification-section">Especificaciones</a>
+  {% if images_formset %}<a class="admin-section-pill" href="#sec-gallery">Galería</a>{% endif %}
+</nav>
+{% endif %}
+
 <form class="admin-form" method="post" enctype="multipart/form-data" id="product-edit-form" data-category-fields-url="{{ specification_schema_url|default:'' }}" data-category-options-url="{{ category_options_url|default:'' }}">
   {% csrf_token %}
   {% if form.section_groups %}
     {% for section_title, section_fields in form.section_groups %}
-    <section class="admin-specification-section admin-settings-group">
-      <h2>{{ section_title }}</h2>
+    <section class="admin-specification-section admin-settings-group" id="sec-{{ forloop.counter }}">
+      <div class="admin-section-head">
+        <h2>{{ section_title }}</h2>
+        {% if specification_schema_url and forloop.counter == 3 and form.instance.pk %}
+          <a class="button button-quiet button-sm" href="{% url 'store_admin:inventory' %}?q={{ form.instance.sku|urlencode }}">
+            Stock actual: {{ form.instance.stock_quantity }} u. · Gestionar en Inventario →
+          </a>
+        {% endif %}
+      </div>
       <div class="admin-settings-grid">
         {% for field in form %}
           {% if field.name in section_fields %}
-          <div class="admin-field {% if field.field.widget.input_type == 'checkbox' %}admin-checkbox{% endif %} {% if wide_fields and field.name in wide_fields %}admin-field-wide{% endif %}">
+          <div class="admin-field {% if field.field.widget.input_type == 'checkbox' %}admin-checkbox{% endif %} {% if wide_fields and field.name in wide_fields or field.name == 'description' or field.name == 'warranty' %}admin-field-wide{% endif %}">
             <label for="{{ field.id_for_label }}">{{ field.label }}</label>
             {{ field }}
             {% if field.name == "hero_image" and form.instance.hero_image %}
               <img class="admin-image-preview" src="{{ form.instance.hero_image.url }}" alt="Imagen actual de portada">
+            {% elif field.name == "image" %}
+              {% if form.instance.pk and form.instance.image %}
+                <img class="admin-image-preview" id="main-product-image-preview" src="{{ form.instance.image.url }}" alt="Imagen principal actual">
+              {% else %}
+                <img class="admin-image-preview" id="main-product-image-preview" alt="Vista previa de portada" hidden>
+              {% endif %}
+              <small>Recomendado: 1200×1200 px (PNG, JPG o WEBP hasta 8 MB).</small>
             {% endif %}
             {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
             {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
@@ -29,10 +67,62 @@
   {% else %}
     {% for field in form %}{% if not form.specification_fields or field.name not in form.specification_fields %}<div class="admin-field {% if field.field.widget.input_type == 'checkbox' %}admin-checkbox{% endif %} {% if wide_fields and field.name in wide_fields %}admin-field-wide{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}{% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}</div>{% endif %}{% endfor %}
   {% endif %}
-  {% if specification_schema_url %}<section class="admin-specification-section" id="category-specification-section" {% if not form.specification_fields %}hidden{% endif %}><h2>Especificaciones técnicas</h2><p>Los campos cambian según la categoría y se validan antes de guardar.</p><div class="admin-specification-grid" id="category-specification-fields">{% for field in form %}{% if field.name in form.specification_fields %}<label class="admin-field" for="{{ field.id_for_label }}"><span>{{ field.label }}</span>{{ field }}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</label>{% endif %}{% endfor %}</div></section>{% endif %}
-  {% if images_formset %}<section class="admin-specification-section product-image-manager"><h2>Galería de imágenes</h2><p>Sube hasta tres imágenes por envío, elige una principal y ordena las miniaturas. Máximo 8 MB cada una; se aceptan imágenes válidas verificadas por Django.</p>{{ images_formset.management_form }}{% for error in images_formset.non_form_errors %}<span class="field-error">{{ error }}</span>{% endfor %}<div class="product-image-form-grid">{% for image_form in images_formset %}<article class="product-image-form">{% if image_form.instance.pk and image_form.instance.image %}<img class="admin-image-preview" src="{{ image_form.instance.image.url }}" alt="{{ image_form.instance.alt_text|default:'Imagen del producto' }}">{% else %}<img class="admin-image-preview" alt="Vista previa de imagen" hidden>{% endif %}{{ image_form.id }}{% for field in image_form %}{% if field.name != "id" %}<div class="admin-field {% if field.field.widget.input_type == 'checkbox' %}admin-checkbox{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}</div>{% endif %}{% endfor %}</article>{% endfor %}</div></section>{% endif %}
+
+  {% if specification_schema_url %}
+  <section class="admin-specification-section" id="category-specification-section" {% if not form.specification_fields %}hidden{% endif %}>
+    <h2>Especificaciones técnicas</h2>
+    <p>Los campos cambian según la categoría seleccionada y se validan antes de guardar.</p>
+    <div class="admin-specification-grid" id="category-specification-fields">
+      {% for field in form %}{% if field.name in form.specification_fields %}<label class="admin-field" for="{{ field.id_for_label }}"><span>{{ field.label }}</span>{{ field }}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</label>{% endif %}{% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if images_formset %}
+  <section class="admin-specification-section product-image-manager" id="sec-gallery">
+    <h2>Galería de imágenes</h2>
+    <p>Sube hasta tres imágenes por envío, define cuál es la principal y ordénalas. Recomendado: 1200×1200 px (máximo 8 MB).</p>
+    {{ images_formset.management_form }}
+    {% for error in images_formset.non_form_errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+    <div class="product-image-form-grid">
+      {% for image_form in images_formset %}
+      <article class="product-image-form">
+        <div class="product-image-card-head">
+          <span class="admin-badge admin-badge--neutral">Imagen #{{ forloop.counter }}</span>
+          {% if image_form.instance.pk and image_form.instance.is_primary %}
+            <span class="admin-badge admin-badge--green">Principal</span>
+          {% endif %}
+        </div>
+        {% if image_form.instance.pk and image_form.instance.image %}
+          <img class="admin-image-preview" src="{{ image_form.instance.image.url }}" alt="{{ image_form.instance.alt_text|default:'Imagen del producto' }}">
+        {% else %}
+          <img class="admin-image-preview" alt="Vista previa de imagen" hidden>
+        {% endif %}
+        {{ image_form.id }}
+        {% for field in image_form %}
+          {% if field.name != "id" %}
+          <div class="admin-field {% if field.field.widget.input_type == 'checkbox' %}admin-checkbox{% endif %}">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+          </div>
+          {% endif %}
+        {% endfor %}
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
   {% if form.non_field_errors %}<div class="field-error">{{ form.non_field_errors }}</div>{% endif %}
-  <div class="admin-form-actions"><button class="button button-green">Guardar cambios</button><a class="button button-quiet" href="{% url back_url %}">Cancelar</a></div>
+
+  <div class="admin-sticky-bar">
+    <span class="admin-dirty-status" id="editor-dirty-status">Listo para guardar</span>
+    <div class="admin-form-actions">
+      <a class="button button-quiet" href="{% url back_url %}">Cancelar</a>
+      <button class="button button-green" type="submit">Guardar cambios</button>
+    </div>
+  </div>
 </form>
 {% if specification_schema_url %}<script type="module" src="{% static 'store/dist/admin_catalog.js' %}"></script>{% endif %}
 {% endblock %}

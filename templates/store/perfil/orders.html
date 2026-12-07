@@ -1,0 +1,92 @@
+{% extends "store/perfil/base_perfil.html" %}
+{% block perfil_title %}Mis Órdenes{% endblock %}
+{% block perfil_content %}
+<header class="perfil-page-head">
+  <div>
+    <span class="perfil-modal-eyebrow">HISTORIAL DE COMPRAS Y RECARGAS</span>
+    <h1>Mis Órdenes</h1>
+    <p>Consulta el estado de cada recarga y pedido realizado con tu cuenta en Senkaimon Reborn.</p>
+  </div>
+</header>
+
+<section class="perfil-panel">
+  <div class="perfil-orders-toolbar">
+    <div class="perfil-filter-tabs" role="tablist" aria-label="Filtrar órdenes por estado">
+      <a class="perfil-filter-tab {% if status_filter == 'all' %}is-active{% endif %}" href="{% url 'store:profile_orders' %}{% if search_query %}?q={{ search_query|urlencode }}{% endif %}">Todas</a>
+      <a class="perfil-filter-tab {% if status_filter == 'completed' %}is-active{% endif %}" href="?estado=completed{% if search_query %}&amp;q={{ search_query|urlencode }}{% endif %}">Completadas</a>
+      <a class="perfil-filter-tab {% if status_filter == 'processing' %}is-active{% endif %}" href="?estado=processing{% if search_query %}&amp;q={{ search_query|urlencode }}{% endif %}">En proceso</a>
+      <a class="perfil-filter-tab {% if status_filter == 'cancelled' %}is-active{% endif %}" href="?estado=cancelled{% if search_query %}&amp;q={{ search_query|urlencode }}{% endif %}">Canceladas</a>
+    </div>
+    <form method="get" class="perfil-search-inline">
+      {% if status_filter != 'all' %}<input type="hidden" name="estado" value="{{ status_filter }}">{% endif %}
+      <input type="search" name="q" value="{{ search_query }}" placeholder="Buscar por referencia, ID o juego…" aria-label="Buscar pedidos">
+      <button type="submit" class="button button-quiet">Buscar</button>
+    </form>
+  </div>
+
+  {% if orders %}
+  <div class="perfil-orders-list">
+    {% for order in orders %}
+    <article class="perfil-order-card">
+      <div class="perfil-order-top">
+        <div class="perfil-order-id">
+          <strong>{{ order.reference }}</strong>
+          <small>{{ order.created_at|date:"d/m/Y H:i" }}</small>
+        </div>
+        <div class="perfil-order-badges">
+          <span class="perfil-status-pill is-{{ order.status }}">{{ order.get_status_display }}</span>
+          {% if order.player_user_id %}
+          <span class="perfil-fulfill-pill is-{{ order.fulfillment_status|lower }}">Despacho: {{ order.get_fulfillment_status_display }}</span>
+          {% endif %}
+        </div>
+        <div class="perfil-order-total">
+          <strong>${{ order.total|floatformat:2 }} USD</strong>
+          {% if order.coupon_code %}<small>Cupón {{ order.coupon_code }} (−${{ order.coupon_discount|floatformat:2 }})</small>{% endif %}
+        </div>
+      </div>
+
+      <div class="perfil-order-items">
+        {% for item in order.items %}
+        <span class="perfil-order-item-chip">{{ item.name }} × {{ item.quantity }}</span>
+        {% endfor %}
+      </div>
+
+      <details class="perfil-order-details">
+        <summary>Ver detalles del pedido{% if order.player_user_id %} e ID de jugador{% endif %}</summary>
+        <div class="perfil-order-detail-grid">
+          {% if order.player_user_id %}
+          <div><span>Jugador / ID</span><strong>{{ order.player_user_id }}{% if order.player_zone_id %} · {{ order.player_zone_id }}{% endif %}</strong></div>
+          <div><span>Nickname</span><strong>{{ order.player_nickname|default:"Pendiente" }}</strong></div>
+          {% endif %}
+          {% if order.shipping_carrier %}
+          <div><span>Envío registrado</span><strong>{{ order.get_shipping_carrier_display }} · {{ order.shipping_agency }}</strong></div>
+          {% endif %}
+          {% if order.provider_tx_id %}
+          <div><span>Referencia proveedor</span><strong>{{ order.provider_tx_id }}</strong></div>
+          {% endif %}
+        </div>
+        {% if order.support_wa_url %}
+        <div class="perfil-order-support">
+          <a class="perfil-sec-pill is-lime" href="{{ order.support_wa_url }}" target="_blank" rel="noopener noreferrer">Soporte por WhatsApp ↗</a>
+        </div>
+        {% endif %}
+      </details>
+    </article>
+    {% endfor %}
+  </div>
+
+  {% if page_obj.has_other_pages %}
+  <nav class="perfil-pagination" aria-label="Paginación de órdenes">
+    {% if page_obj.has_previous %}<a class="button button-quiet" href="?estado={{ status_filter }}&amp;q={{ search_query|urlencode }}&amp;page={{ page_obj.previous_page_number }}">← Anterior</a>{% endif %}
+    <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a class="button button-quiet" href="?estado={{ status_filter }}&amp;q={{ search_query|urlencode }}&amp;page={{ page_obj.next_page_number }}">Siguiente →</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% else %}
+  <div class="perfil-empty-inline">
+    <p>No encontramos órdenes que coincidan con este filtro.</p>
+    <a class="perfil-cta-btn" href="{% url 'store:recharges' %}">Explorar recargas ↗</a>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

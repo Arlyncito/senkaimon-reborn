@@ -8,7 +8,7 @@
   {% block robots %}{% if noindex_page %}<meta name="robots" content="noindex,follow">{% else %}<meta name="robots" content="index,follow">{% endif %}{% endblock %}
   <meta name="description" content="{% block meta_description %}Componentes, periféricos y gaming. Compra con atención personal y confirma por WhatsApp.{% endblock %}">
   {% if canonical_url %}<link rel="canonical" href="{% block canonical_url %}{{ canonical_url }}{% endblock %}">{% endif %}
-  <link rel="icon" href="{% static 'store/favicon.svg' %}" type="image/svg+xml">
+  <link rel="icon" href="{% static 'store/brand/senkaimon-favicon.png' %}" type="image/png" sizes="64x64">
   <title>{% block title %}SENKAIMON REBORN · Tecnología y gaming{% endblock %}</title>
   <meta property="og:site_name" content="{{ config.name|default:'SENKAIMON REBORN' }}">
   <meta property="og:locale" content="es_ES">
@@ -28,16 +28,9 @@
 <body>
 <a class="skip-link" href="#main-content">Saltar al contenido</a>
 <header class="site-header">
-  <div class="topline">
-    <div class="wrap topline-inner">
-      <span>Una mejor experiencia para tu próximo setup.</span>
-      <span>Atención personalizada · Existencias y pedidos por confirmar</span>
-    </div>
-  </div>
   <div class="wrap header-main">
-    <a class="brand" href="{% url 'store:home' %}" aria-label="SENKAIMON, inicio">
-      <span class="brand-mark" aria-hidden="true">S</span>
-      <span><b>SENKAIMON</b><small>REBORN · TECH & GAMING</small></span>
+    <a class="brand" href="{% url 'store:home' %}" aria-label="SENKAIMON REBORN, inicio">
+      <img class="header-wordmark-img" src="{% static 'store/brand/senkaimon-wordmark.png' %}" alt="SENKAIMON REBORN" width="200" height="36">
     </a>
     <form class="header-search" method="get" action="{% url 'store:home' %}" role="search" data-search-form>
       <input
@@ -52,18 +45,42 @@
         autocomplete="off"
         data-suggestions-url="{% url 'store:search_suggestions' %}"
       >
-      <kbd class="search-shortcut" aria-hidden="true">Ctrl K</kbd>
       <button type="submit" aria-label="Buscar">
         <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
       </button>
       <div class="search-popover" id="search-popover" role="listbox" aria-label="Sugerencias de productos" hidden></div>
     </form>
     <div class="header-actions">
-      <a class="header-link header-account-link" href="{% if request.user.is_authenticated %}{% url 'store:account' %}{% else %}{% url 'store:login' %}{% endif %}" data-account-favorites-url="{% url 'store:account_favorites_sync' %}" aria-label="{% if request.user.is_authenticated %}Mi cuenta{% else %}Ingresar o crear cuenta{% endif %}">
+      {% if request.user.is_authenticated %}
+      <button
+        type="button"
+        class="header-account-pill"
+        data-account-drawer-trigger
+        data-account-favorites-url="{% url 'store:account_favorites_sync' %}"
+        aria-expanded="false"
+        aria-controls="account-drawer"
+        aria-label="Abrir menú de cuenta"
+      >
+        <span class="account-pill-avatar-wrap">
+          {% if customer_profile and customer_profile.avatar %}
+            <img class="account-pill-avatar" src="{{ customer_profile.avatar.url }}" alt="" width="30" height="30">
+          {% else %}
+            <span class="account-pill-initials" aria-hidden="true">{{ request.user.first_name|default:request.user.get_username|slice:":2"|upper }}</span>
+          {% endif %}
+          <span class="account-online-dot" aria-hidden="true"></span>
+        </span>
+        <span class="account-pill-meta">
+          <strong class="account-pill-name">{{ request.user.first_name|default:request.user.get_username|truncatechars:14 }}</strong>
+          <small class="account-pill-pts">★ {{ customer_profile.senkai_points|default:0 }} PTS</small>
+        </span>
+        <svg class="account-pill-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      {% else %}
+      <a class="header-link header-account-link" href="{% url 'store:login' %}" data-account-favorites-url="{% url 'store:account_favorites_sync' %}" aria-label="Ingresar o crear cuenta">
         <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-        <span class="header-link-label">{% if request.user.is_authenticated %}{{ request.user.first_name|default:request.user.get_username|truncatechars:14 }}{% else %}Cuenta{% endif %}</span>
-        {% if customer_profile and customer_profile.tier %}<b class="tier-pill tier-pill--{{ customer_profile.tier.badge_theme }}">{{ customer_profile.tier.name }}</b>{% endif %}
+        <span class="header-link-label">Cuenta</span>
       </a>
+      {% endif %}
       <a class="header-link" href="{% url 'store:favorites' %}" data-favorites-link aria-label="Favoritos">
         <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
         <span class="header-link-label">Favoritos</span>
@@ -94,6 +111,7 @@
           <a href="{% url 'store:recharges' %}">Gaming &amp; Recargas</a>
           <a href="{% url 'store:offers' %}" class="nav-sale">Ofertas</a>
           <a href="{% url 'store:compare' %}" data-compare-link>Comparador <span class="nav-count" data-compare-count>0</span></a>
+          <a href="{% url 'store:configurator' %}" class="nav-builder-link">Configurar PC</a>
         </div>
       </div>
     </div>
@@ -107,14 +125,11 @@
             <span aria-hidden="true">→</span>
           </a>
           <ul class="megamenu-cats">
-            {% if dept.code == 'gaming-digital' %}
-              <li><a href="{% url 'store:recharges' %}#juegos-recargas">Recargas rápidas (UID / ID)</a></li>
-              <li><a href="{% url 'store:recharges' %}#mercado-digital">Keys, tarjetas y saldo digital</a></li>
+            {% if dept.code == 'gaming-digital' and has_active_recharges %}
+              <li><a href="{% url 'store:recharges' %}#juegos-recargas">Recargas directas (UID / ID)</a></li>
             {% endif %}
-            {% for cat in dept.categories.all|slice:":7" %}
+            {% for cat in dept.categories.all %}
               <li><a href="{% url 'store:category' cat.slug %}">{% if cat.parent %}{{ cat.parent.name }} / {% endif %}{{ cat.name }}</a></li>
-            {% empty %}
-              <li><a href="{% url 'store:department' dept.code %}">Explorar {{ dept.name }}</a></li>
             {% endfor %}
           </ul>
         </div>
@@ -137,9 +152,8 @@
 <footer class="site-footer">
   <div class="wrap footer-grid">
     <div>
-      <a class="brand brand-light" href="{% url 'store:home' %}">
-        <span class="brand-mark" aria-hidden="true">S</span>
-        <span><b>{{ config.name|default:"SENKAIMON REBORN" }}</b><small>TECNOLOGÍA Y GAMING</small></span>
+      <a class="brand-wordmark-link" href="{% url 'store:home' %}" aria-label="SENKAIMON REBORN, inicio">
+        <img class="footer-wordmark-img" src="{% static 'store/brand/senkaimon-wordmark.png' %}" alt="{{ config.name|default:'SENKAIMON REBORN' }}" width="260" height="48" loading="lazy">
       </a>
       <p class="footer-copy">{{ config.about|default:"Tecnología seleccionada, asesoría cercana y una compra clara desde el primer mensaje." }}</p>
     </div>
@@ -270,6 +284,16 @@
         <label for="order-note">Observaciones (opcional)</label>
         <textarea id="order-note" name="notes" maxlength="400" rows="2" placeholder="Detalles de entrega o consulta"></textarea>
       </div>
+      {% if request.user.is_authenticated %}
+      <div class="form-field cart-coupon-field" data-coupon-validate-url="{% url 'store:validate_coupon_api' %}">
+        <label for="order-coupon-input">Cupón de recompensa (opcional)</label>
+        <div class="cart-coupon-row">
+          <input id="order-coupon-input" name="coupon_code" maxlength="32" autocomplete="off" placeholder="Ej. SK-A1B2C3D4">
+          <button type="button" class="button button-quiet" id="apply-coupon-btn">Aplicar</button>
+        </div>
+        <small class="cart-coupon-status" id="order-coupon-status" role="status" aria-live="polite" hidden></small>
+      </div>
+      {% endif %}
     </div>
     <div class="cart-checkout-footer">
       <div class="cart-checkout-actions">
@@ -312,6 +336,106 @@
   </div>
 </dialog>
 <div class="scrim" data-close-cart></div>
+{% if request.user.is_authenticated %}
+<aside class="account-drawer" id="account-drawer" role="dialog" aria-modal="true" aria-labelledby="account-drawer-name" aria-hidden="true">
+  <div class="account-drawer-head">
+    <div class="account-drawer-identity">
+      <div class="account-drawer-avatar-wrap">
+        {% if customer_profile and customer_profile.avatar %}
+          <img class="account-drawer-avatar" src="{{ customer_profile.avatar.url }}" alt="{{ request.user.first_name|default:request.user.get_username }}" width="44" height="44">
+        {% else %}
+          <span class="account-drawer-initials" aria-hidden="true">{{ request.user.first_name|default:request.user.get_username|slice:":2"|upper }}</span>
+        {% endif %}
+      </div>
+      <div class="account-drawer-user">
+        <div class="account-drawer-name-row">
+          <strong id="account-drawer-name">{{ request.user.get_full_name|default:request.user.get_username|truncatechars:24 }}</strong>
+          <span class="account-drawer-tier tier-badge--{{ customer_profile.tier.badge_theme|default:'bronze' }}">
+            {% if customer_profile and customer_profile.tier %}{{ customer_profile.tier.name|upper }}{% else %}MIEMBRO{% endif %}
+          </span>
+        </div>
+        <small class="account-drawer-email">{{ request.user.email|default:request.user.get_username }}</small>
+      </div>
+    </div>
+    <button class="icon-button account-drawer-close" type="button" data-close-account-drawer aria-label="Cerrar menú de cuenta">
+      <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+    </button>
+  </div>
+
+  <div class="account-drawer-stats">
+    <a class="account-drawer-stat" href="{% url 'store:profile_orders' %}">
+      <div class="account-drawer-stat-top">
+        <span class="account-drawer-stat-icon is-lime" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/></svg>
+        </span>
+        <span class="account-drawer-stat-arrow" aria-hidden="true">›</span>
+      </div>
+      <small>MIS ÓRDENES</small>
+      <strong class="is-lime">{{ account_drawer_stats.completed_orders|default:0 }}</strong>
+    </a>
+    <a class="account-drawer-stat" href="{% url 'store:profile_rewards' %}">
+      <div class="account-drawer-stat-top">
+        <span class="account-drawer-stat-icon is-amber" aria-hidden="true">★</span>
+        <span class="account-drawer-stat-chip">PTS</span>
+      </div>
+      <small>SENKAI POINTS</small>
+      <strong class="is-amber">{{ account_drawer_stats.senkai_points|default:0 }}</strong>
+    </a>
+  </div>
+
+  <nav class="account-drawer-nav" aria-label="Menú rápido de cliente">
+    <div class="account-drawer-group">
+      <a class="account-drawer-link" href="{% url 'store:profile_overview' %}">
+        <span class="account-drawer-link-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        </span>
+        <span>Mi panel</span>
+        <span class="account-drawer-chevron" aria-hidden="true">›</span>
+      </a>
+      <a class="account-drawer-link" href="{% url 'store:profile_orders' %}">
+        <span class="account-drawer-link-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+        </span>
+        <span>Mis órdenes</span>
+        <span class="account-drawer-chevron" aria-hidden="true">›</span>
+      </a>
+      <a class="account-drawer-link" href="{% url 'store:profile_game_accounts' %}">
+        <span class="account-drawer-link-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 12h4"/><path d="M8 10v4"/><circle cx="15" cy="11" r="1"/><circle cx="18" cy="13" r="1"/></svg>
+        </span>
+        <span>Mis IDs de juego</span>
+        <span class="account-drawer-chevron" aria-hidden="true">›</span>
+      </a>
+      <a class="account-drawer-link" href="{% url 'store:profile_rewards' %}">
+        <span class="account-drawer-link-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 12v10H4V12"/><path d="M2 7h20v5H2z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7Z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7Z"/></svg>
+        </span>
+        <span>Recompensas y Cupones</span>
+        <span class="account-drawer-chevron" aria-hidden="true">›</span>
+      </a>
+    </div>
+
+    <div class="account-drawer-group">
+      <a class="account-drawer-link" href="{% url 'store:profile_settings' %}">
+        <span class="account-drawer-link-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+        </span>
+        <span>Ajustes y Seguridad</span>
+        <span class="account-drawer-chevron" aria-hidden="true">›</span>
+      </a>
+    </div>
+  </nav>
+
+  <form method="post" action="{% url 'store:logout' %}" class="account-drawer-logout-form">
+    {% csrf_token %}
+    <button type="submit" class="account-drawer-logout">
+      <span>Cerrar sesión</span>
+      <small>Salir</small>
+    </button>
+  </form>
+</aside>
+<div class="account-drawer-scrim" data-close-account-drawer></div>
+{% endif %}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 {% block scripts %}<script type="module" src="{% static 'store/dist/storefront.js' %}"></script>{% endblock %}
 </body>

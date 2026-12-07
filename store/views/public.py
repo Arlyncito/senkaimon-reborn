@@ -35,6 +35,7 @@ from ..models import (
     RechargeGameField,
     RechargePackage,
     Review,
+    SavedGameAccount,
     StoreSettings,
 )
 from ..pc_configurator import (
@@ -49,6 +50,7 @@ from ..services import (
     calculate_tier_discount,
     create_admin_notification,
     lock_queryset_if_supported,
+    validate_customer_coupon,
 )
 from ..topup_providers import get_provider
 from .helpers import (
@@ -870,6 +872,13 @@ def recharge_game(request, slug):
         ReviewForm(initial={"product": packages[0].product_id})
         if packages else None
     )
+    saved_game_accounts = (
+        list(
+            SavedGameAccount.objects.filter(user=request.user, game=game).order_by("-updated_at")
+        )
+        if request.user.is_authenticated
+        else []
+    )
     return render(request, "store/recharge_game.html", {
         "config": StoreSettings.current(),
         "departments": department_options(),
@@ -877,6 +886,10 @@ def recharge_game(request, slug):
         "packages": packages,
         "game_order_fields": game_order_fields,
         "product_payload": product_payload,
+        "saved_game_accounts": saved_game_accounts,
+        "prefill_uid": (request.GET.get("uid") or "").strip()[:80],
+        "prefill_zone": (request.GET.get("zone") or "").strip()[:80],
+        "prefill_pkg": (request.GET.get("pkg") or "").strip()[:20],
         "reviews": game_reviews,
         "review_count": game_review_stats["count"],
         "review_average": game_review_stats["average"],
@@ -911,9 +924,9 @@ def search_suggestions(request):
 @require_GET
 def component_catalog(request):
     products = public_products_queryset().filter(
-        department__code=Department.COMPONENTS,
+        department__code__in=(Department.COMPONENTS, Department.PERIPHERALS),
         availability_status__code="available",
-    ).order_by("category__position", "name")
+    ).order_by("department__position", "category__position", "name")
     page_obj = Paginator(products, 100).get_page(request.GET.get("page"))
     catalog_products = [
         serialize_product(product)
@@ -1025,7 +1038,7 @@ def compare_products(request):
     }
     rows = []
 
-    def add_row(label, values, key=""):
+    def add_row(label, values, key="", group="specs"):
         normalized_values = [
             "No disponible" if value is None or value == "" else
             "Sí" if value is True else "No" if value is False else str(value)
@@ -1037,6 +1050,7 @@ def compare_products(request):
             "values": normalized_values,
             "differs": len(set(normalized_values)) > 1,
             "best_index": best_index,
+            "group": group,
         })
 
     for key, label, getter in (
@@ -1054,7 +1068,7 @@ def compare_products(request):
             product.warranty or None
         )),
     ):
-        add_row(label, [getter(product) for product in products], key)
+        add_row(label, [getter(product) for product in products], key, group="general")
 
     spec_keys = list(dict.fromkeys(
         key
@@ -1070,20 +1084,61 @@ def compare_products(request):
                 for product in products
             ],
             key,
+            group="specs",
         )
+
+    general_rows = [row for row in rows if row["group"] == "general"]
+    spec_rows = [row for row in rows if row["group"] == "specs"]
+    diff_count = sum(1 for row in rows if row["differs"])
+    wins_per_product = [0] * len(products)
+    for row in rows:
+        idx = row["best_index"]
+        if idx is not None and 0 <= idx < len(products):
+            wins_per_product[idx] += 1
+    top_winner_index = (
+        wins_per_product.index(max(wins_per_product))
+        if products and max(wins_per_product) > 0
+        else None
+    )
+    lowest_price_index = (
+        min(range(len(products)), key=lambda i: products[i].current_price)
+        if len(products) >= 2
+        else None
+    )
+
     suggested_products = []
+    same_category_suggestions = []
     if not products:
         suggested_products = set_product_card_specs(list(
             public_products_queryset()
-            .filter(department__code=Department.COMPONENTS)
+            .filter(department__code__in=(Department.COMPONENTS, Department.PERIPHERALS))
             .order_by("-featured", "-created_at")[:4]
         ))
+    elif len(products) == 1 and not error:
+        same_category_suggestions = set_product_card_specs(list(
+            public_products_queryset()
+            .filter(
+                category_id=products[0].category_id,
+                recharge_package__isnull=True,
+            )
+            .exclude(pk=products[0].pk)
+            .order_by("-featured", "name")[:4]
+        ))
+    active_payload_products = (
+        products + same_category_suggestions if products else suggested_products
+    )
     return render(request, "store/compare.html", {
         "products": products,
         "suggested_products": suggested_products,
-        "product_payload": [serialize_product(product) for product in suggested_products],
+        "same_category_suggestions": same_category_suggestions,
+        "product_payload": [serialize_product(product) for product in active_payload_products],
         "product_ids": product_ids,
         "rows": rows,
+        "general_rows": general_rows,
+        "spec_rows": spec_rows,
+        "diff_count": diff_count,
+        "top_winner_product": products[top_winner_index] if top_winner_index is not None else None,
+        "lowest_price_product": products[lowest_price_index] if lowest_price_index is not None else None,
         "request_error": error,
         "departments": department_options(),
         "config": StoreSettings.current(),
@@ -1126,7 +1181,7 @@ def configurator_summary(request):
     products = public_products_queryset().filter(
         pk__in=product_ids,
         availability_status__code="available",
-        department__code=Department.COMPONENTS,
+        department__code__in=(Department.COMPONENTS, Department.PERIPHERALS),
     )
     products_by_id = {product.pk: product for product in products}
     if len(products_by_id) != len(set(product_ids)):
@@ -1539,6 +1594,35 @@ def create_order(request):
                 discount_total += tier_discount
                 total = max(Decimal("0.00"), total - tier_discount)
 
+            coupon_code_raw = str(payload.get("coupon_code", "")).strip().upper()[:32]
+            coupon_obj = None
+            coupon_discount = Decimal("0.00")
+            applied_coupon_code = ""
+            if coupon_code_raw:
+                coupon_obj, coupon_discount, coupon_error = validate_customer_coupon(
+                    user=order_user,
+                    raw_code=coupon_code_raw,
+                    subtotal=total,
+                    lock=True,
+                )
+                if coupon_error or coupon_obj is None:
+                    raise _CheckoutValidationAbort(
+                        JsonResponse({"error": coupon_error or "Cupón no válido."}, status=400)
+                    )
+                discount_total += coupon_discount
+                total = max(Decimal("0.00"), total - coupon_discount)
+                applied_coupon_code = coupon_obj.code
+
+            order_creator_code = ""
+            if order_user is not None:
+                linked_profile = getattr(order_user, "customer_profile", None)
+                if (
+                    linked_profile
+                    and linked_profile.linked_creator_code_id
+                    and linked_profile.linked_creator_code.active
+                ):
+                    order_creator_code = linked_profile.linked_creator_code.code
+
             order = Order.objects.create(
                 reference=f"SR-{uuid.uuid4().hex[:10].upper()}",
                 user=order_user,
@@ -1554,6 +1638,9 @@ def create_order(request):
                 player_user_id=player_user_id,
                 player_zone_id=player_zone_id,
                 player_nickname=player_nickname,
+                coupon_code=applied_coupon_code,
+                coupon_discount=coupon_discount,
+                creator_code=order_creator_code,
                 notes=notes,
                 items=saved_items,
                 subtotal=subtotal,
@@ -1564,6 +1651,11 @@ def create_order(request):
                 total=total,
                 status=Order.Status.PENDING_CONTACT,
             )
+            if coupon_obj is not None:
+                coupon_obj.is_used = True
+                coupon_obj.used_at = timezone.now()
+                coupon_obj.used_order = order
+                coupon_obj.save(update_fields=("is_used", "used_at", "used_order"))
             OrderLineItem.objects.bulk_create([
                 OrderLineItem(
                     order=order,

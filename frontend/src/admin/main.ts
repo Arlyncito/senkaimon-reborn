@@ -122,3 +122,38 @@ function initAdminShell(): void {
 
 initAdminShell();
 initDismissibleMessages();
+
+// Dynamic formset rows (+ Agregar campo / + Agregar paquete) & options visibility
+const syncFieldOptionsVisibility = (row: Element) => {
+  const typeSelect = row.querySelector<HTMLSelectElement>('select[name$="-field_type"]');
+  const optionsWrap = row.querySelector<HTMLElement>('[data-field-name="options"]');
+  if (typeSelect && optionsWrap) {
+    optionsWrap.hidden = typeSelect.value !== "choice";
+  }
+};
+
+$$(".recharge-admin-row").forEach(syncFieldOptionsVisibility);
+
+document.addEventListener("change", (event) => {
+  const target = event.target as HTMLElement;
+  if (target.matches('select[name$="-field_type"]')) {
+    const row = target.closest(".recharge-admin-row");
+    if (row) syncFieldOptionsVisibility(row);
+  }
+});
+
+$$<HTMLButtonElement>("[data-add-formset-row]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const prefix = btn.dataset.addFormsetRow || "";
+    const container = $(`#formset-rows-${prefix}`);
+    const tpl = $<HTMLTemplateElement>(`#formset-empty-${prefix}`);
+    const totalInput = $<HTMLInputElement>(`#id_${prefix}-TOTAL_FORMS`);
+    if (!container || !tpl || !totalInput) return;
+    const index = Number(totalInput.value || 0);
+    const html = tpl.innerHTML.replaceAll("__prefix__", String(index));
+    container.insertAdjacentHTML("beforeend", html);
+    totalInput.value = String(index + 1);
+    const addedRow = container.lastElementChild;
+    if (addedRow) syncFieldOptionsVisibility(addedRow);
+  });
+});

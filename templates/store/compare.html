@@ -2,11 +2,20 @@
 {% block title %}Comparar productos · {{ config.name }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex,nofollow">{% endblock %}
 {% block content %}
-<main id="main-content" tabindex="-1" class="wrap collection-page">
+<main id="main-content" tabindex="-1" class="wrap collection-page compare-page">
   <div class="section-heading collection-heading">
-    <div><span class="eyebrow">COMPARADOR TÉCNICO</span><h1>Compara especificaciones lado a lado</h1><p>Selecciona hasta cuatro piezas de la misma categoría para contrastar métricas reales de ficha técnica.</p></div>
+    <div>
+      <span class="eyebrow">COMPARADOR TÉCNICO</span>
+      <h1>Compara especificaciones lado a lado</h1>
+      <p>Contrasta precios, métricas clave y compatibilidad real entre piezas de la misma categoría.</p>
+    </div>
     <div class="collection-actions">
-      {% if products|length >= 2 and not request_error %}<label class="compare-diff-toggle"><input type="checkbox" data-compare-diff-only> Solo diferencias</label>{% endif %}
+      {% if products|length >= 2 and not request_error %}
+      <label class="compare-diff-toggle">
+        <input type="checkbox" data-compare-diff-only>
+        <span>Solo diferencias ({{ diff_count }})</span>
+      </label>
+      {% endif %}
       {% if products %}
       <button type="button" class="button button-quiet" data-copy-compare>Copiar enlace</button>
       <button type="button" class="button button-quiet" data-clear-compare>Vaciar comparación</button>
@@ -15,26 +24,264 @@
       {% endif %}
     </div>
   </div>
+
   {% if request_error %}<p class="catalog-notice" role="alert">{{ request_error }}</p>{% endif %}
+
   {% if products|length >= 2 and not request_error %}
-  <p class="comparison-legend"><span class="legend-difference"></span> Diferencia entre productos <span class="legend-best"></span> Mejor métrica cuando aplica</p>
-  <div class="table-wrap compare-scroll"><table class="compare-table">
-    <thead><tr><th>Característica</th>{% for product in products %}<th class="compare-product-heading"><a href="{% url 'store:product_detail' product.slug %}">{% if product.gallery_cover %}<img src="{{ product.gallery_cover }}" alt="" loading="lazy">{% endif %}<b>{{ product.name }}</b></a><small>{{ product.brand|default:"Marca no registrada" }}{% if product.model_name %} · {{ product.model_name }}{% endif %}</small><button type="button" class="compare-remove" data-remove-compare="{{ product.pk }}" data-category-id="{{ product.category_id }}">Quitar</button></th>{% endfor %}</tr></thead>
-    <tbody>{% for row in rows %}<tr class="{% if row.differs %}compare-diff-row{% endif %}"><th>{{ row.label }}</th>{% for value in row.values %}<td class="{% if row.differs %}compare-diff{% endif %}{% if forloop.counter0 == row.best_index %} compare-best{% endif %}">{{ value }}</td>{% endfor %}</tr>{% endfor %}</tbody>
-  </table></div>
+  <div class="compare-summary-strip" aria-label="Resumen de comparativa">
+    <div class="compare-summary-pills">
+      <span class="compare-summary-pill">
+        <b>{{ products|length }}</b> productos comparados
+      </span>
+      <span class="compare-summary-pill">
+        <b>{{ diff_count }}</b> atributos con diferencia
+      </span>
+      {% if lowest_price_product %}
+      <span class="compare-summary-pill is-highlight">
+        Mejor precio: <b>{{ lowest_price_product.name }}</b> (${{ lowest_price_product.current_price|floatformat:2 }})
+      </span>
+      {% endif %}
+      {% if top_winner_product %}
+      <span class="compare-summary-pill is-highlight">
+        ★ Más ventajas: <b>{{ top_winner_product.name }}</b>
+      </span>
+      {% endif %}
+    </div>
+    <div class="comparison-legend">
+      <span class="compare-legend-item"><span class="legend-difference"></span> Difiere</span>
+      <span class="compare-legend-item"><span class="legend-best"></span> ★ Mejor métrica</span>
+    </div>
+  </div>
+
+  <div class="table-wrap compare-scroll">
+    <table class="compare-table">
+      <thead>
+        <tr>
+          <th class="compare-corner-cell">
+            <span>Especificación</span>
+            <small>{{ rows|length }} criterios</small>
+          </th>
+          {% for product in products %}
+          <th class="compare-product-heading">
+            <div class="compare-card-top">
+              <button
+                type="button"
+                class="compare-remove-chip"
+                data-remove-compare="{{ product.pk }}"
+                data-category-id="{{ product.category_id }}"
+                aria-label="Quitar {{ product.name }}"
+              >×</button>
+              {% if product.discount_percent %}
+                <span class="compare-discount-pill">−{{ product.discount_percent }}%</span>
+              {% endif %}
+              <a class="compare-photo-box" href="{% url 'store:product_detail' product.slug %}">
+                {% if product.gallery_cover %}
+                  <img src="{{ product.gallery_cover }}" alt="{{ product.name }}" loading="lazy">
+                {% else %}
+                  {% include "store/partials/_product_placeholder.html" %}
+                {% endif %}
+              </a>
+            </div>
+            <div class="compare-card-body">
+              <small class="compare-card-brand">{{ product.brand|default:product.category.name }}{% if product.model_name %} · {{ product.model_name }}{% endif %}</small>
+              <a class="compare-card-title" href="{% url 'store:product_detail' product.slug %}">{{ product.name }}</a>
+              <div class="compare-card-price-row">
+                <strong class="compare-card-price">${{ product.current_price|floatformat:2 }}</strong>
+                {% if product.discount_percent %}
+                  <del class="compare-card-old-price">${{ product.price|floatformat:2 }}</del>
+                {% endif %}
+              </div>
+              <span class="compare-card-avail availability-{{ product.availability_status.code }}">
+                {{ product.availability_status.name }}
+              </span>
+              <div class="compare-card-cta">
+                <button
+                  type="button"
+                  class="button button-green button-full compare-add-btn"
+                  data-add-cart="{{ product.pk }}"
+                  {% if not product.is_available %}disabled{% endif %}
+                >Añadir a bolsa</button>
+              </div>
+            </div>
+          </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% if general_rows %}
+        <tr class="compare-group-row">
+          <th colspan="{{ products|length|add:1 }}">Información general y precio</th>
+        </tr>
+        {% for row in general_rows %}
+        <tr class="{% if row.differs %}compare-diff-row{% endif %}">
+          <th>
+            <span class="compare-row-label">
+              {% if row.differs %}<i class="compare-diff-dot" aria-hidden="true"></i>{% endif %}
+              {{ row.label }}
+            </span>
+          </th>
+          {% for value in row.values %}
+          <td class="{% if row.differs %}compare-diff{% endif %}{% if forloop.counter0 == row.best_index %} compare-best{% endif %}">
+            <span class="compare-cell-val">{{ value }}</span>
+            {% if forloop.counter0 == row.best_index %}<span class="compare-best-tag">★ Mejor</span>{% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+        {% endif %}
+
+        {% if spec_rows %}
+        <tr class="compare-group-row">
+          <th colspan="{{ products|length|add:1 }}">Especificaciones técnicas</th>
+        </tr>
+        {% for row in spec_rows %}
+        <tr class="{% if row.differs %}compare-diff-row{% endif %}">
+          <th>
+            <span class="compare-row-label">
+              {% if row.differs %}<i class="compare-diff-dot" aria-hidden="true"></i>{% endif %}
+              {{ row.label }}
+            </span>
+          </th>
+          {% for value in row.values %}
+          <td class="{% if row.differs %}compare-diff{% endif %}{% if forloop.counter0 == row.best_index %} compare-best{% endif %}">
+            <span class="compare-cell-val">{{ value }}</span>
+            {% if forloop.counter0 == row.best_index %}<span class="compare-best-tag">★ Mejor</span>{% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+  {{ product_payload|json_script:"component-data" }}
+
+  {% elif products|length == 1 and not request_error %}
+  {% with selected=products.0 %}
+  <div class="compare-waiting-stage" aria-label="Comparativa en espera de un segundo producto">
+    <article class="compare-selected-card">
+      <div class="compare-card-top">
+        <button
+          type="button"
+          class="compare-remove-chip"
+          data-remove-compare="{{ selected.pk }}"
+          data-category-id="{{ selected.category_id }}"
+          aria-label="Quitar {{ selected.name }}"
+        >×</button>
+        {% if selected.discount_percent %}
+          <span class="compare-discount-pill">−{{ selected.discount_percent }}%</span>
+        {% endif %}
+        <a class="compare-photo-box" href="{% url 'store:product_detail' selected.slug %}">
+          {% if selected.gallery_cover %}
+            <img src="{{ selected.gallery_cover }}" alt="{{ selected.name }}" loading="lazy">
+          {% else %}
+            {% include "store/partials/_product_placeholder.html" with product=selected %}
+          {% endif %}
+        </a>
+      </div>
+      <div class="compare-card-body">
+        <small class="compare-card-brand">{{ selected.category.name }}{% if selected.brand %} · {{ selected.brand }}{% endif %}</small>
+        <a class="compare-card-title" href="{% url 'store:product_detail' selected.slug %}">{{ selected.name }}</a>
+        <div class="compare-card-price-row">
+          <strong class="compare-card-price">${{ selected.current_price|floatformat:2 }}</strong>
+          {% if selected.discount_percent %}
+            <del class="compare-card-old-price">${{ selected.price|floatformat:2 }}</del>
+          {% endif %}
+        </div>
+        <span class="compare-card-avail availability-{{ selected.availability_status.code }}">
+          {{ selected.availability_status.name }}
+        </span>
+        {% if selected.card_specs %}
+        <dl class="compare-waiting-specs">
+          {% for spec_label, spec_value in selected.card_specs|slice:":4" %}
+          <div><dt>{{ spec_label }}</dt><dd>{{ spec_value }}</dd></div>
+          {% endfor %}
+        </dl>
+        {% endif %}
+        <div class="compare-card-cta">
+          <button
+            type="button"
+            class="button button-green button-full"
+            data-add-cart="{{ selected.pk }}"
+            {% if not selected.is_available %}disabled{% endif %}
+          >Añadir a bolsa</button>
+        </div>
+      </div>
+    </article>
+
+    <div class="compare-waiting-slot" role="status">
+      <span class="compare-waiting-pill"><i class="compare-waiting-dot" aria-hidden="true"></i> 1 de 2 seleccionado</span>
+      <span class="empty-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
+      </span>
+      <h2>En espera de otro producto para comparar</h2>
+      <p>Tienes seleccionado <b>{{ selected.name }}</b>. Elige al menos un segundo artículo de <b>{{ selected.category.name }}</b> para generar la tabla comparativa lado a lado.</p>
+      <div class="compare-empty-ctas">
+        <a class="button button-dark" href="{% url 'store:category' selected.category.slug %}">Explorar {{ selected.category.name }} →</a>
+      </div>
+    </div>
+  </div>
+
+  {% if same_category_suggestions %}
+  <section class="collection-suggestions compare-same-cat-suggestions">
+    <div class="section-heading">
+      <div>
+        <span class="eyebrow">MISMA CATEGORÍA · {{ selected.category.name|upper }}</span>
+        <h2>Elige con cuál compararlo</h2>
+      </div>
+    </div>
+    <div class="compare-suggestion-grid">
+      {% for item in same_category_suggestions %}
+      <article class="compare-suggestion-card">
+        <a class="compare-photo-box" href="{% url 'store:product_detail' item.slug %}">
+          {% if item.gallery_cover %}
+            <img src="{{ item.gallery_cover }}" alt="{{ item.name }}" loading="lazy">
+          {% else %}
+            {% include "store/partials/_product_placeholder.html" with product=item %}
+          {% endif %}
+        </a>
+        <div class="compare-suggestion-copy">
+          <small class="compare-card-brand">{{ item.brand|default:item.category.name }}{% if item.model_name %} · {{ item.model_name }}{% endif %}</small>
+          <a class="compare-card-title" href="{% url 'store:product_detail' item.slug %}">{{ item.name }}</a>
+          <div class="compare-card-price-row">
+            <strong class="compare-card-price">${{ item.current_price|floatformat:2 }}</strong>
+            {% if item.discount_percent %}
+              <del class="compare-card-old-price">${{ item.price|floatformat:2 }}</del>
+            {% endif %}
+          </div>
+          {% if item.card_specs %}
+          <ul class="compare-suggestion-specs">
+            {% for spec_label, spec_value in item.card_specs|slice:":3" %}
+            <li><span>{{ spec_label }}:</span> <b>{{ spec_value }}</b></li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+        </div>
+        <a class="button button-green button-full" href="{% url 'store:compare' %}?ids={{ selected.pk }},{{ item.pk }}">+ Comparar con este</a>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+  {{ product_payload|json_script:"component-data" }}
+  {% endwith %}
+
   {% elif not request_error %}
   <div class="empty-state compare-empty-state">
     <span class="empty-mark" aria-hidden="true">
       <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
     </span>
-    <h2>Elige dos o más componentes de la misma categoría</h2>
-    <p>Usa el botón «Comparar» en tarjetas o fichas de procesadores, GPUs, memorias y fuentes para activar la matriz técnica.</p>
-    <a class="button button-green" href="{% url 'store:department' 'components' %}">Explorar componentes</a>
+    <h2>Elige dos o más productos de la misma categoría</h2>
+    <p>Usa el botón «Comparar» en tarjetas de componentes o periféricos para activar la matriz técnica lado a lado.</p>
+    <div class="compare-empty-ctas">
+      <a class="button button-green" href="{% url 'store:department' 'components' %}">Explorar componentes</a>
+      <a class="button button-quiet" href="{% url 'store:department' 'peripherals' %}">Explorar periféricos</a>
+    </div>
   </div>
   {% if suggested_products %}
   <section class="collection-suggestions">
     <div class="section-heading">
-      <div><span class="eyebrow">INICIA UNA COMPARATIVA</span><h2>Componentes listos para comparar</h2></div>
+      <div><span class="eyebrow">INICIA UNA COMPARATIVA</span><h2>Productos listos para comparar</h2></div>
     </div>
     <div class="product-grid">{% for product in suggested_products %}{% include "store/product_card.html" %}{% endfor %}</div>
   </section>

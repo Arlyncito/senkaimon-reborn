@@ -657,6 +657,12 @@ class Order(models.Model):
         default=FulfillmentStatus.PENDING,
     )
     fulfillment_response = models.JSONField("log del proveedor", default=dict, blank=True)
+    coupon_code = models.CharField("cupón aplicado", max_length=32, blank=True)
+    coupon_discount = models.DecimalField(
+        "descuento por cupón", max_digits=10, decimal_places=2, default=Decimal("0")
+    )
+    creator_code = models.CharField("código de creador", max_length=40, blank=True)
+    points_awarded = models.BooleanField("puntos acreditados", default=False)
     status = models.CharField(
         "estado", max_length=24, choices=Status.choices, default=Status.PENDING_CONTACT
     )
@@ -1157,11 +1163,32 @@ class LoyaltyTier(models.Model):
         return [line.strip() for line in (self.perks or "").splitlines() if line.strip()]
 
 
+class CreatorCode(models.Model):
+    code = models.CharField("código", max_length=40, unique=True)
+    creator_name = models.CharField("creador o partner", max_length=80)
+    bonus_points_per_order = models.PositiveIntegerField("puntos extra por pedido", default=10)
+    active = models.BooleanField("activo", default=True)
+    created_at = models.DateTimeField("fecha de creación", auto_now_add=True)
+
+    class Meta:
+        ordering = ("code",)
+        verbose_name = "código de creador"
+        verbose_name_plural = "códigos de creador"
+
+    def save(self, *args, **kwargs):
+        self.code = str(self.code or "").strip().upper()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.code} · {self.creator_name}"
+
+
 class CustomerProfile(models.Model):
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL, verbose_name="usuario",
         on_delete=models.CASCADE, related_name="customer_profile",
     )
+    avatar = models.ImageField("avatar", upload_to="avatars/", blank=True)
     phone = models.CharField("teléfono", max_length=24, blank=True)
     national_id = models.CharField("cédula de identidad", max_length=24, blank=True)
     preferred_carrier = models.CharField(
@@ -1182,6 +1209,17 @@ class CustomerProfile(models.Model):
     lifetime_spent = models.DecimalField(
         "gasto acumulado", max_digits=12, decimal_places=2, default=Decimal("0.00")
     )
+    senkai_points = models.PositiveIntegerField("Senkai Points", default=0)
+    two_factor_enabled = models.BooleanField("2FA activo", default=False)
+    account_verified = models.BooleanField("cuenta verificada", default=False)
+    linked_creator_code = models.ForeignKey(
+        CreatorCode,
+        verbose_name="código de creador vinculado",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="supporters",
+    )
     created_at = models.DateTimeField("registro", auto_now_add=True)
     updated_at = models.DateTimeField("actualizado", auto_now=True)
 
@@ -1196,6 +1234,124 @@ class CustomerProfile(models.Model):
     def __str__(self):
         tier_label = self.tier.name if self.tier_id else "Sin nivel"
         return f"{self.user.get_username()} · {tier_label}"
+
+
+class SavedGameAccount(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="usuario",
+        on_delete=models.CASCADE,
+        related_name="saved_game_accounts",
+    )
+    game = models.ForeignKey(
+        RechargeGame,
+        verbose_name="juego",
+        on_delete=models.CASCADE,
+        related_name="saved_accounts",
+    )
+    alias = models.CharField("alias", max_length=60, blank=True)
+    player_user_id = models.CharField("ID de jugador", max_length=80)
+    player_zone_id = models.CharField("Zone ID / Servidor", max_length=80, blank=True)
+    verified_nickname = models.CharField("nickname verificado", max_length=100, blank=True)
+    created_at = models.DateTimeField("creada", auto_now_add=True)
+    updated_at = models.DateTimeField("actualizada", auto_now=True)
+
+    class Meta:
+        ordering = ("game__position", "-updated_at", "-pk")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "game", "player_user_id", "player_zone_id"),
+                name="uniq_saved_game_account",
+            ),
+        ]
+        verbose_name = "cuenta de juego guardada"
+        verbose_name_plural = "cuentas de juego guardadas"
+
+    def __str__(self):
+        label = self.alias or self.verified_nickname or self.player_user_id
+        return f"{self.game.name}: {label}"
+
+
+class PointsTransaction(models.Model):
+    class Kind(models.TextChoices):
+        EARN_ORDER = "earn_order", "Puntos por pedido"
+        EARN_BONUS = "earn_bonus", "Bono de creador / evento"
+        REDEEM_COUPON = "redeem_coupon", "Canje por cupón"
+        ADJUSTMENT = "adjustment", "Ajuste administrativo"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="usuario",
+        on_delete=models.CASCADE,
+        related_name="points_transactions",
+    )
+    order = models.ForeignKey(
+        Order,
+        verbose_name="pedido",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="points_transactions",
+    )
+    kind = models.CharField("tipo", max_length=24, choices=Kind.choices)
+    points = models.IntegerField("puntos")
+    balance_after = models.PositiveIntegerField("balance resultante", default=0)
+    description = models.CharField("descripción", max_length=200)
+    created_at = models.DateTimeField("fecha", auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        indexes = [
+            models.Index(fields=("user", "-created_at"), name="ptx_user_created_idx"),
+        ]
+        verbose_name = "movimiento de puntos"
+        verbose_name_plural = "movimientos de puntos"
+
+    def __str__(self):
+        sign = "+" if self.points >= 0 else ""
+        return f"{self.user.get_username()} {sign}{self.points} PTS"
+
+
+class RewardCoupon(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="usuario",
+        on_delete=models.CASCADE,
+        related_name="reward_coupons",
+    )
+    code = models.CharField("código", max_length=32, unique=True)
+    discount_amount = models.DecimalField("descuento ($)", max_digits=8, decimal_places=2)
+    min_order_total = models.DecimalField(
+        "compra mínima ($)", max_digits=10, decimal_places=2, default=Decimal("0.00")
+    )
+    points_cost = models.PositiveIntegerField("costo en puntos", default=0)
+    is_used = models.BooleanField("usado", default=False)
+    used_at = models.DateTimeField("usado el", null=True, blank=True)
+    used_order = models.ForeignKey(
+        Order,
+        verbose_name="pedido donde se usó",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="redeemed_coupons",
+    )
+    expires_at = models.DateTimeField("vence el", null=True, blank=True)
+    created_at = models.DateTimeField("emitido el", auto_now_add=True)
+
+    class Meta:
+        ordering = ("is_used", "-created_at", "-pk")
+        verbose_name = "cupón de recompensa"
+        verbose_name_plural = "cupones de recompensa"
+
+    def is_usable_for(self, subtotal: Decimal) -> bool:
+        if self.is_used:
+            return False
+        if self.expires_at and timezone.now() > self.expires_at:
+            return False
+        return Decimal(subtotal) >= Decimal(self.min_order_total or 0)
+
+    def __str__(self):
+        return f"{self.code} (-${self.discount_amount})"
 
 
 class TierAuditEvent(models.Model):

@@ -10,6 +10,7 @@
       <p>Tu nivel progresa automáticamente según pedidos confirmados o gasto acumulado, salvo ajuste manual del administrador.</p>
     </div>
     <div class="account-heading-actions">
+      <a class="button button-green" href="{% url 'store:profile_overview' %}">Centro de control (/perfil/) ↗</a>
       {% if request.user.is_staff %}<a class="button button-quiet" href="{% url 'store_admin:dashboard' %}">Panel admin →</a>{% endif %}
       <form method="post" action="{% url 'store:logout' %}">
         {% csrf_token %}

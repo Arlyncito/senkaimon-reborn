@@ -1,0 +1,253 @@
+{% extends "store/perfil/base_perfil.html" %}
+{% block perfil_title %}Resumen de Cuenta{% endblock %}
+{% block perfil_content %}
+<header class="perfil-welcome-banner">
+  <div class="perfil-welcome-copy">
+    <h1>{{ greeting_prefix }}, <span>{{ request.user.first_name|default:request.user.get_username }}</span>!</h1>
+    <p>Tu centro de control en Senkaimon Reborn. Gestiona tus recargas, cuentas de juego y recompensas al instante.</p>
+  </div>
+  <a class="perfil-cta-btn" href="{% url 'store:recharges' %}">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 12h4"/><path d="M8 10v4"/><circle cx="15" cy="11" r="1"/><circle cx="18" cy="13" r="1"/></svg>
+    <span>EXPLORAR JUEGOS ↗</span>
+  </a>
+</header>
+
+<section class="perfil-kpi-grid" aria-label="Indicadores principales">
+  <article class="perfil-kpi-card">
+    <div class="perfil-kpi-head">
+      <span>MIS ÓRDENES</span>
+      <span class="perfil-kpi-icon is-lime" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/></svg>
+      </span>
+    </div>
+    <div class="perfil-kpi-metric">
+      <strong>{{ total_orders_count }}</strong>
+      <span>pedidos</span>
+    </div>
+    <div class="perfil-kpi-foot">
+      <span>{{ completed_orders_count }} completadas</span>
+      <a href="{% url 'store:profile_orders' %}">Ver ›</a>
+    </div>
+  </article>
+
+  <article class="perfil-kpi-card">
+    <div class="perfil-kpi-head">
+      <div class="perfil-kpi-title-group">
+        <span>SENKAI POINTS</span>
+        <b class="perfil-chip-pts">PTS</b>
+      </div>
+      <span class="perfil-kpi-icon is-amber" aria-hidden="true">★</span>
+    </div>
+    <div class="perfil-kpi-metric">
+      <strong>{{ profile.senkai_points }}</strong>
+      <span>puntos</span>
+    </div>
+    <div class="perfil-kpi-foot">
+      <span>100 PTS = Cupón de $1.00 OFF</span>
+      <a class="is-amber" href="{% url 'store:profile_rewards' %}">Canjear ›</a>
+    </div>
+  </article>
+
+  <article class="perfil-kpi-card">
+    <div class="perfil-kpi-head">
+      <span>IDS GUARDADOS</span>
+      <span class="perfil-kpi-icon is-lime" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 12h4"/><path d="M8 10v4"/></svg>
+      </span>
+    </div>
+    <div class="perfil-kpi-metric">
+      <strong>{{ saved_accounts_count }}</strong>
+      <span>cuentas</span>
+    </div>
+    <div class="perfil-kpi-foot">
+      <span>Recarga directa en 1 clic</span>
+      <a href="{% url 'store:profile_game_accounts' %}">Gestionar ›</a>
+    </div>
+  </article>
+</section>
+
+<section class="perfil-creator-banner" aria-label="Código de Creador o Referido">
+  <div class="perfil-creator-art" aria-hidden="true">
+    <span>★</span>
+  </div>
+  <div class="perfil-creator-copy">
+    <div class="perfil-creator-title-row">
+      <h2>Código de Creador / Referido</h2>
+      <span class="perfil-creator-badge">★ Gana Puntos Extra</span>
+      {% if profile.linked_creator_code %}
+        <span class="perfil-creator-linked">Activo: <b>{{ profile.linked_creator_code.code }}</b> (+{{ profile.linked_creator_code.bonus_points_per_order }} PTS)</span>
+      {% endif %}
+    </div>
+    <p>Apoya a tu creador o amigo favorito en cada recarga y acumula puntos extra para canjear por cupones de descuento.</p>
+  </div>
+  <button type="button" class="perfil-cta-btn" data-open-creator-modal>
+    {% if profile.linked_creator_code %}CAMBIAR CÓDIGO{% else %}INGRESAR CÓDIGO{% endif %}
+  </button>
+</section>
+
+<section class="perfil-quick-section" aria-label="Accesos rápidos">
+  <h3 class="perfil-section-kicker">Accesos Rápidos</h3>
+  <div class="perfil-quick-grid">
+    <a class="perfil-quick-card" href="{% url 'store:recharges' %}">
+      <span class="perfil-quick-icon is-lime" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 12h4"/><path d="M8 10v4"/><circle cx="16" cy="12" r="1"/></svg>
+      </span>
+      <b>Recargas</b>
+    </a>
+    <a class="perfil-quick-card" href="{% url 'store:profile_game_accounts' %}">
+      <span class="perfil-quick-icon is-lime" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>
+      </span>
+      <b>Mis IDs</b>
+    </a>
+    <a class="perfil-quick-card" href="{% url 'store:profile_orders' %}">
+      <span class="perfil-quick-icon is-lime" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/></svg>
+      </span>
+      <b>Órdenes</b>
+    </a>
+    <a class="perfil-quick-card" href="{% url 'store:profile_rewards' %}">
+      <span class="perfil-quick-icon is-amber" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 12v10H4V12"/><path d="M2 7h20v5H2z"/><path d="M12 22V7"/></svg>
+      </span>
+      <b>Recompensas</b>
+    </a>
+    <a class="perfil-quick-card" href="{% url 'store:profile_settings' %}#seguridad">
+      <span class="perfil-quick-icon is-lime" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      </span>
+      <b>Seguridad</b>
+    </a>
+  </div>
+</section>
+
+<section class="perfil-bottom-grid" aria-label="Actividad reciente y estado de seguridad">
+  <article class="perfil-panel">
+    <div class="perfil-panel-head">
+      <div class="perfil-panel-title-wrap">
+        <span class="perfil-panel-icon is-lime" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </span>
+        <div>
+          <h3>ACTIVIDAD RECIENTE</h3>
+          <small>Últimos movimientos</small>
+        </div>
+      </div>
+      <a class="perfil-panel-link" href="{% url 'store:profile_orders' %}">Ver todo ›</a>
+    </div>
+
+    {% if recent_orders %}
+    <div class="perfil-activity-list">
+      {% for order in recent_orders %}
+      <div class="perfil-activity-item">
+        <div class="perfil-activity-main">
+          <div class="perfil-activity-name">
+            <b>
+              {% with first_item=order.items|first %}
+                {% if first_item %}{{ first_item.name|truncatechars:36 }}{% else %}{{ order.reference }}{% endif %}
+              {% endwith %}
+            </b>
+            <small>{{ order.reference }} · hace {{ order.created_at|timesince }} ·
+              <span class="perfil-status-tag is-{{ order.status }}">{{ order.get_status_display }}</span>
+            </small>
+          </div>
+        </div>
+        <div class="perfil-activity-right">
+          <strong class="perfil-activity-amount {% if order.status == 'cancelled' %}is-cancelled{% else %}is-completed{% endif %}">
+            ${{ order.total|floatformat:2 }} USD
+          </strong>
+          <a class="perfil-repeat-btn" href="{{ order.repeat_url }}">Repetir ↻</a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="perfil-empty-inline">
+      <p>Aún no has realizado recargas ni pedidos desde tu cuenta.</p>
+      <a class="perfil-cta-btn" href="{% url 'store:recharges' %}">Hacer primera recarga ↗</a>
+    </div>
+    {% endif %}
+  </article>
+
+  <article class="perfil-panel">
+    <div class="perfil-panel-head">
+      <div class="perfil-panel-title-wrap">
+        <span class="perfil-panel-icon is-lime" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </span>
+        <div>
+          <h3>SEGURIDAD</h3>
+          <small>Estado de protección</small>
+        </div>
+      </div>
+    </div>
+
+    <div class="perfil-security-list">
+      <div class="perfil-security-row">
+        <div>
+          <span>Contraseña</span>
+          <small>{% if security_status.has_password %}Protegida con hash seguro{% else %}Sin definir{% endif %}</small>
+        </div>
+        <a class="perfil-sec-pill is-lime" href="{% url 'store:profile_settings' %}#seguridad">Cambiar ›</a>
+      </div>
+      <div class="perfil-security-row">
+        <div>
+          <span>Autenticación 2FA</span>
+          <small>Protección en segundo factor</small>
+        </div>
+        {% if security_status.two_factor_enabled %}
+          <span class="perfil-sec-pill is-lime">ACTIVO</span>
+        {% else %}
+          <span class="perfil-sec-pill is-amber">INACTIVO</span>
+        {% endif %}
+      </div>
+      <div class="perfil-security-row">
+        <div>
+          <span>Cuenta</span>
+          <small>Cédula y perfil validados</small>
+        </div>
+        {% if security_status.account_verified %}
+          <span class="perfil-sec-pill is-lime">✓ VERIFICADA</span>
+        {% else %}
+          <a class="perfil-sec-pill is-amber" href="{% url 'store:profile_settings' %}">COMPLETAR</a>
+        {% endif %}
+      </div>
+      <div class="perfil-security-row">
+        <div>
+          <span>WhatsApp vinculado</span>
+          <small>{% if security_status.whatsapp_linked %}{{ security_status.whatsapp_masked }}{% else %}Sin teléfono guardado{% endif %}</small>
+        </div>
+        {% if security_status.whatsapp_linked %}
+          <span class="perfil-sec-pill is-lime">VINCULADO</span>
+        {% else %}
+          <a class="perfil-sec-pill is-amber" href="{% url 'store:profile_settings' %}">VINCULAR</a>
+        {% endif %}
+      </div>
+    </div>
+  </article>
+</section>
+
+<dialog class="perfil-modal" id="creator-code-dialog" aria-labelledby="creator-modal-title">
+  <div class="perfil-modal-head">
+    <div>
+      <span class="perfil-modal-eyebrow">CÓDIGO DE CREADOR / REFERIDO</span>
+      <h3 id="creator-modal-title">Vincular código de creador</h3>
+    </div>
+    <button type="button" class="icon-button" data-close-creator-modal aria-label="Cerrar modal">
+      <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+    </button>
+  </div>
+  <form method="post" action="{% url 'store:profile_link_creator' %}" class="perfil-modal-form" id="creator-code-form">
+    {% csrf_token %}
+    <div class="form-field">
+      <label for="{{ creator_form.code.id_for_label }}">Código del creador</label>
+      {{ creator_form.code }}
+      <small>Al vincular un código activo, acumularás Senkai Points extra cada vez que se confirme un pedido.</small>
+    </div>
+    <div class="perfil-modal-actions">
+      <button type="button" class="button button-quiet" data-close-creator-modal>Cancelar</button>
+      <button type="submit" class="perfil-cta-btn">Vincular código</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

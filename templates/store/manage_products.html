@@ -2,9 +2,14 @@
 {% block title %}Productos · SENKAIMON{% endblock %}
 {% block admin_content %}
 <div class="admin-welcome">
-  <div><span class="eyebrow">CATÁLOGO E INVENTARIO</span><h1>Productos</h1><p>Consulta, filtra y administra el catálogo sin alterar pedidos históricos.</p></div>
+  <div>
+    <span class="eyebrow">CATÁLOGO E INVENTARIO</span>
+    <h1>Productos</h1>
+    <p>Consulta, ordena y administra el catálogo sin alterar pedidos históricos.</p>
+  </div>
   {% if request.user.is_superuser %}<a class="button button-green" href="{% url 'store_admin:product_create' %}">＋ Agregar producto</a>{% endif %}
 </div>
+
 <form class="admin-search product-filters" method="get">
   <label class="product-search-field">Buscar<input name="q" value="{{ search }}" placeholder="Nombre, SKU o marca"></label>
   <label>Departamento<select name="departamento"><option value="">Todos</option>{% for item in departments %}<option value="{{ item.code }}" {% if item.code == selected_department %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
@@ -12,11 +17,31 @@
   <label>Marca<input name="marca" value="{{ selected_brand }}" placeholder="Marca exacta"></label>
   <label>Disponibilidad<select name="disponibilidad"><option value="">Todas</option>{% for item in availability_statuses %}<option value="{{ item.code }}" {% if item.code == selected_availability %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
   <label>Visibilidad<select name="visibilidad"><option value="">Todas</option><option value="published" {% if selected_visibility == "published" %}selected{% endif %}>Publicados</option><option value="draft" {% if selected_visibility == "draft" %}selected{% endif %}>Borradores</option></select></label>
-  <label>Existencias<select name="stock"><option value="">Todos los estados</option><option value="low" {% if selected_stock == "low" %}selected{% endif %}>Stock bajo</option><option value="out" {% if selected_stock == "out" %}selected{% endif %}>Agotados</option><option value="available" {% if selected_stock == "available" %}selected{% endif %}>Disponibles sobre mínimo</option><option value="none" {% if selected_stock == "none" %}selected{% endif %}>Sin control</option></select></label>
-  <button class="button button-dark">Aplicar filtros</button>
+  <label>Existencias<select name="stock"><option value="">Todos</option><option value="low" {% if selected_stock == "low" %}selected{% endif %}>Stock bajo</option><option value="out" {% if selected_stock == "out" %}selected{% endif %}>Agotados</option><option value="available" {% if selected_stock == "available" %}selected{% endif %}>Sobre mínimo</option><option value="none" {% if selected_stock == "none" %}selected{% endif %}>Sin control</option></select></label>
+  <label>Orden<select name="orden">
+    <option value="featured" {% if sort_by == "featured" %}selected{% endif %}>Destacados</option>
+    <option value="name_asc" {% if sort_by == "name_asc" %}selected{% endif %}>Nombre (A–Z)</option>
+    <option value="name_desc" {% if sort_by == "name_desc" %}selected{% endif %}>Nombre (Z–A)</option>
+    <option value="price_asc" {% if sort_by == "price_asc" %}selected{% endif %}>Menor precio</option>
+    <option value="price_desc" {% if sort_by == "price_desc" %}selected{% endif %}>Mayor precio</option>
+    <option value="stock_asc" {% if sort_by == "stock_asc" %}selected{% endif %}>Menor stock</option>
+    <option value="stock_desc" {% if sort_by == "stock_desc" %}selected{% endif %}>Mayor stock</option>
+    <option value="updated" {% if sort_by == "updated" %}selected{% endif %}>Más recientes</option>
+  </select></label>
+  <button class="button button-dark">Aplicar</button>
   <a class="button button-quiet" href="{% url 'store_admin:products' %}">Limpiar</a>
 </form>
+
+{% if active_filters %}
+<div class="admin-filter-chips" aria-label="Filtros activos">
+  {% for chip in active_filters %}
+    <a class="admin-filter-chip" href="?{{ chip.remove_query }}">{{ chip.label }} <span aria-hidden="true">×</span></a>
+  {% endfor %}
+</div>
+{% endif %}
+
 {% if filter_errors %}<div class="filter-error-list" role="alert">{% for error in filter_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+
 {% if request.user.is_superuser %}
 <form class="bulk-product-form" method="post" id="bulk-products">
   {% csrf_token %}
@@ -27,27 +52,77 @@
   </div>
 </form>
 {% endif %}
+
 <div class="table-wrap"><table class="admin-table"><thead><tr>
   {% if request.user.is_superuser %}<th><input type="checkbox" aria-label="Seleccionar todos los productos de esta página" data-select-all></th>{% endif %}
-  <th>Producto</th><th>Departamento</th><th>Precio</th><th>Estado</th><th>Inventario</th><th>Visibilidad</th><th>Acciones</th>
+  <th><a class="admin-sort-link" href="?{% if sort_base_query %}{{ sort_base_query }}&amp;{% endif %}orden={% if sort_by == 'name_asc' %}name_desc{% else %}name_asc{% endif %}">Producto ↕</a></th>
+  <th>Departamento</th>
+  <th><a class="admin-sort-link" href="?{% if sort_base_query %}{{ sort_base_query }}&amp;{% endif %}orden={% if sort_by == 'price_asc' %}price_desc{% else %}price_asc{% endif %}">Precio ↕</a></th>
+  <th>Estado</th>
+  <th><a class="admin-sort-link" href="?{% if sort_base_query %}{{ sort_base_query }}&amp;{% endif %}orden={% if sort_by == 'stock_asc' %}stock_desc{% else %}stock_asc{% endif %}">Inventario ↕</a></th>
+  <th>Visibilidad</th>
+  <th>Acciones</th>
 </tr></thead><tbody>
 {% for product in products %}<tr>
   {% if request.user.is_superuser %}<td><input type="checkbox" name="product_ids" value="{{ product.pk }}" aria-label="Seleccionar {{ product.name }}" data-product-select form="bulk-products"></td>{% endif %}
-  <td><b>{{ product.name }}</b><small>{{ product.sku }} · {{ product.category.name }}</small></td>
+  <td>
+    <div class="admin-product-cell">
+      {% with thumb=product.primary_image %}
+        {% if thumb and thumb.image %}
+          <img class="admin-product-thumb" src="{{ thumb.image.url }}" alt="" width="44" height="44" loading="lazy">
+        {% elif product.image %}
+          <img class="admin-product-thumb" src="{{ product.image.url }}" alt="" width="44" height="44" loading="lazy">
+        {% else %}
+          <span class="admin-product-thumb-placeholder" aria-hidden="true">IMG</span>
+        {% endif %}
+      {% endwith %}
+      <div>
+        <b>{{ product.name }}</b>
+        <small>{{ product.sku }} · {{ product.category.name }}</small>
+      </div>
+    </div>
+  </td>
   <td>{{ product.department.name }}</td>
-  <td>{% if product.discount_percent %}<del>${{ product.price|floatformat:2 }}</del> {% endif %}<b>${{ product.current_price|floatformat:2 }}</b></td>
-  <td>{{ product.availability_status.name }}</td>
-  <td>{{ product.get_inventory_mode_display }}<small>{{ product.inventory_state }}{% if product.inventory_mode != "none" %} · {{ product.stock_quantity }} u.{% endif %}</small></td>
-  <td>{% if product.active %}Publicado{% else %}Borrador{% endif %}{% if product.featured %} · Destacado{% endif %}</td>
+  <td>
+    {% if product.discount_percent %}
+      <del>${{ product.price|floatformat:2 }}</del>
+      <b>${{ product.current_price|floatformat:2 }}</b>
+      <span class="admin-badge admin-badge--amber">−{{ product.discount_percent }}%</span>
+    {% else %}
+      <b>${{ product.current_price|floatformat:2 }}</b>
+    {% endif %}
+  </td>
+  <td><span class="admin-badge admin-badge--neutral">{{ product.availability_status.name }}</span></td>
+  <td>
+    {% if product.inventory_mode == "none" %}
+      <span class="admin-badge admin-badge--neutral">Sin control</span>
+    {% elif product.stock_quantity == 0 %}
+      <span class="admin-badge admin-badge--red">Agotado · 0 u.</span>
+    {% elif product.stock_quantity <= product.stock_minimum %}
+      <span class="admin-badge admin-badge--amber">Bajo · {{ product.stock_quantity }} u.</span>
+    {% else %}
+      <span class="admin-badge admin-badge--green">{{ product.stock_quantity }} u.</span>
+    {% endif %}
+    <small>{{ product.get_inventory_mode_display }}</small>
+  </td>
+  <td>
+    {% if product.active %}
+      <span class="admin-badge admin-badge--green">Publicado</span>
+    {% else %}
+      <span class="admin-badge admin-badge--neutral">Borrador</span>
+    {% endif %}
+    {% if product.featured %}<span class="admin-badge admin-badge--amber">Destacado</span>{% endif %}
+  </td>
   <td class="table-actions">
     {% if request.user.is_superuser %}
-      <a href="{% url 'store_admin:product_edit' product.pk %}">Editar</a>
-      <a href="{% url 'store_admin:promotions' %}?producto={{ product.pk }}">Oferta</a>
-      <form method="post" action="{% url 'store_admin:product_duplicate' product.pk %}">{% csrf_token %}<button>Duplicar</button></form>
+      <a class="admin-action-link" href="{% url 'store_admin:product_edit' product.pk %}">Editar</a>
+      <a class="admin-action-link" href="{% url 'store_admin:promotions' %}?producto={{ product.pk }}">Oferta</a>
+      <form method="post" action="{% url 'store_admin:product_duplicate' product.pk %}">{% csrf_token %}<button type="submit">Duplicar</button></form>
       <form method="post" action="{% url 'store_admin:product_delete' product.pk %}">{% csrf_token %}<button type="submit" data-confirm="¿Eliminar este producto? Si tiene historial, se archivará.">Archivar</button></form>
     {% else %}Consulta{% endif %}
   </td>
 </tr>{% empty %}<tr><td colspan="{% if request.user.is_superuser %}8{% else %}7{% endif %}" class="admin-empty">No hay productos que coincidan con estos filtros.</td></tr>{% endfor %}
 </tbody></table></div>
-{% if page_obj.paginator.num_pages > 1 %}<nav class="catalog-pagination">{% if page_obj.has_previous %}<a href="?{% if filter_query %}{{ filter_query }}&{% endif %}page={{ page_obj.previous_page_number }}">← Anterior</a>{% endif %}<span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?{% if filter_query %}{{ filter_query }}&{% endif %}page={{ page_obj.next_page_number }}">Siguiente →</a>{% endif %}</nav>{% endif %}
+
+{% if page_obj.paginator.num_pages > 1 %}<nav class="catalog-pagination">{% if page_obj.has_previous %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">← Anterior</a>{% endif %}<span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Siguiente →</a>{% endif %}</nav>{% endif %}
 {% endblock %}

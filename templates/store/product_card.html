@@ -30,7 +30,7 @@
       <a class="button button-quiet" href="{% url 'store:product_detail' product.slug %}">Detalles</a>
     </div>
     <div class="product-utilities">
-      {% if product.department.code == "components" %}
+      {% if product.department.code == "components" or product.department.code == "peripherals" %}
       <button type="button" data-compare="{{ product.pk }}" aria-pressed="false">
         <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
         <span data-compare-label>Comparar</span>

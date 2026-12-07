@@ -1,4 +1,6 @@
+import uuid
 from collections import defaultdict
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings as django_settings
@@ -10,6 +12,7 @@ from django.utils import timezone
 
 from .models import (
     AdminNotification,
+    CreatorCode,
     CustomerProfile,
     InventoryMovement,
     LoyaltyTier,
@@ -17,10 +20,12 @@ from .models import (
     OrderInternalNote,
     OrderLineItem,
     OrderStatusHistory,
+    PointsTransaction,
     Product,
     RechargePackage,
     Review,
     ReviewModerationEvent,
+    RewardCoupon,
     StoreSettings,
     TierAuditEvent,
 )
@@ -347,6 +352,8 @@ def change_order_status(*, order_id, new_status, actor, note=""):
             )
     if new_status == Order.Status.PAID:
         fulfill_topup_order(order_id=order.pk, actor=actor)
+    if new_status in QUALIFIED_TIER_STATUSES:
+        award_order_senkai_points(order_id=order.pk)
     return Order.objects.get(pk=order.pk)
 
 
@@ -849,4 +856,158 @@ def get_launch_readiness():
         "percent": round(passed * 100 / len(checks)),
         "ready": passed == len(checks),
     }
+
+
+REWARD_COUPON_CATALOG = {
+    "pack-100": {
+        "key": "pack-100",
+        "points": 100,
+        "discount": Decimal("1.00"),
+        "min_total": Decimal("5.00"),
+        "label": "Cupón de $1.00 OFF",
+        "description": "Aplicable en pedidos desde $5.00 USD.",
+    },
+    "pack-250": {
+        "key": "pack-250",
+        "points": 250,
+        "discount": Decimal("3.00"),
+        "min_total": Decimal("12.00"),
+        "label": "Cupón de $3.00 OFF",
+        "description": "Aplicable en pedidos desde $12.00 USD.",
+    },
+    "pack-500": {
+        "key": "pack-500",
+        "points": 500,
+        "discount": Decimal("6.50"),
+        "min_total": Decimal("20.00"),
+        "label": "Cupón de $6.50 OFF",
+        "description": "Aplicable en pedidos desde $20.00 USD.",
+    },
+}
+
+
+def award_order_senkai_points(*, order_id):
+    """Idempotently credit Senkai Points once an order reaches a qualified paid/confirmed state."""
+    with transaction.atomic():
+        order = _lock_if_supported(Order.objects.all()).get(pk=order_id)
+        if not order.user_id or order.points_awarded or order.status not in QUALIFIED_TIER_STATUSES:
+            return 0
+        get_or_create_customer_profile(order.user)
+        profile = _lock_if_supported(
+            CustomerProfile.objects.select_related("linked_creator_code")
+        ).get(user=order.user)
+
+        base_points = max(1, int((order.total or Decimal("0.00")) * 2))
+        creator_code_obj = None
+        creator_code_value = (order.creator_code or "").strip().upper()
+        if creator_code_value:
+            creator_code_obj = CreatorCode.objects.filter(
+                code__iexact=creator_code_value, active=True
+            ).first()
+        elif profile.linked_creator_code_id and profile.linked_creator_code.active:
+            creator_code_obj = profile.linked_creator_code
+
+        bonus_points = int(creator_code_obj.bonus_points_per_order) if creator_code_obj else 0
+
+        profile.senkai_points += base_points
+        PointsTransaction.objects.create(
+            user=order.user,
+            order=order,
+            kind=PointsTransaction.Kind.EARN_ORDER,
+            points=base_points,
+            balance_after=profile.senkai_points,
+            description=f"Compra {order.reference}",
+        )
+        if bonus_points > 0:
+            profile.senkai_points += bonus_points
+            PointsTransaction.objects.create(
+                user=order.user,
+                order=order,
+                kind=PointsTransaction.Kind.EARN_BONUS,
+                points=bonus_points,
+                balance_after=profile.senkai_points,
+                description=f"Bono código {creator_code_obj.code} · {order.reference}",
+            )
+            if not order.creator_code:
+                order.creator_code = creator_code_obj.code
+
+        profile.save(update_fields=("senkai_points", "updated_at"))
+        order.points_awarded = True
+        order.save(update_fields=("points_awarded", "creator_code", "updated_at"))
+        return base_points + bonus_points
+
+
+def bind_creator_code(*, user, raw_code: str) -> CreatorCode:
+    code_value = str(raw_code or "").strip().upper()
+    if not code_value:
+        raise ValidationError("Ingresa un código de creador válido.")
+    creator = CreatorCode.objects.filter(code__iexact=code_value, active=True).first()
+    if not creator:
+        raise ValidationError("Ese código de creador no existe o no está activo.")
+    with transaction.atomic():
+        get_or_create_customer_profile(user)
+        profile = _lock_if_supported(CustomerProfile.objects.all()).get(user=user)
+        profile.linked_creator_code = creator
+        profile.save(update_fields=("linked_creator_code", "updated_at"))
+    return creator
+
+
+def redeem_points_for_coupon(*, user, pack_key: str) -> RewardCoupon:
+    spec = REWARD_COUPON_CATALOG.get(pack_key)
+    if not spec:
+        raise ValidationError("La recompensa seleccionada no existe.")
+    with transaction.atomic():
+        get_or_create_customer_profile(user)
+        profile = _lock_if_supported(CustomerProfile.objects.all()).get(user=user)
+        cost = int(spec["points"])
+        if profile.senkai_points < cost:
+            raise ValidationError(
+                f"Necesitas {cost} Senkai Points para este cupón (tienes {profile.senkai_points} PTS)."
+            )
+        profile.senkai_points -= cost
+        profile.save(update_fields=("senkai_points", "updated_at"))
+        coupon = RewardCoupon.objects.create(
+            user=user,
+            code=f"SK-{uuid.uuid4().hex[:8].upper()}",
+            discount_amount=spec["discount"],
+            min_order_total=spec["min_total"],
+            points_cost=cost,
+            expires_at=timezone.now() + timedelta(days=90),
+        )
+        PointsTransaction.objects.create(
+            user=user,
+            kind=PointsTransaction.Kind.REDEEM_COUPON,
+            points=-cost,
+            balance_after=profile.senkai_points,
+            description=f"Canje de cupón {coupon.code} (-${coupon.discount_amount})",
+        )
+        return coupon
+
+
+def validate_customer_coupon(*, user, raw_code: str, subtotal: Decimal, lock: bool = False):
+    code_value = str(raw_code or "").strip().upper()
+    if not code_value:
+        return None, Decimal("0.00"), ""
+    if user is None or not getattr(user, "is_authenticated", False):
+        return None, Decimal("0.00"), "Inicia sesión para aplicar cupones de tu cuenta."
+    qs = RewardCoupon.objects.filter(user=user, code__iexact=code_value)
+    if lock:
+        qs = _lock_if_supported(qs)
+    coupon = qs.first()
+    if coupon is None:
+        return None, Decimal("0.00"), "Ese cupón no existe o no pertenece a tu cuenta."
+    if coupon.is_used:
+        return None, Decimal("0.00"), "Ese cupón ya fue utilizado."
+    if coupon.expires_at and timezone.now() > coupon.expires_at:
+        return None, Decimal("0.00"), "Ese cupón expiró."
+    subtotal_dec = Decimal(subtotal or "0.00")
+    if subtotal_dec < Decimal(coupon.min_order_total or "0.00"):
+        return (
+            None,
+            Decimal("0.00"),
+            f"Este cupón requiere una compra mínima de ${coupon.min_order_total} USD.",
+        )
+    discount = min(Decimal(coupon.discount_amount), subtotal_dec).quantize(Decimal("0.01"))
+    return coupon, discount, ""
+
 

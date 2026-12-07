@@ -1,0 +1,133 @@
+{% extends "store/perfil/base_perfil.html" %}
+{% block perfil_title %}Recompensas y Cupones{% endblock %}
+{% block perfil_content %}
+<header class="perfil-page-head">
+  <div>
+    <span class="perfil-modal-eyebrow">PROGRAMA DE FIDELIDAD Y SENKAI POINTS</span>
+    <h1>Recompensas y Cupones</h1>
+    <p>Canjea tus puntos por cupones directos en USD para tus próximas compras y recargas.</p>
+  </div>
+</header>
+
+<section class="perfil-rewards-hero">
+  <div class="perfil-rewards-pts-card">
+    <span class="perfil-modal-eyebrow">TU BALANCE ACTUAL</span>
+    <strong>★ {{ profile.senkai_points }} PTS</strong>
+    <p>Ganas 2 Senkai Points por cada $1.00 USD en pedidos confirmados{% if profile.linked_creator_code %} + {{ profile.linked_creator_code.bonus_points_per_order }} PTS extra con {{ profile.linked_creator_code.code }}{% endif %}.</p>
+  </div>
+  <div class="perfil-rewards-tier-card">
+    <div class="perfil-tier-top">
+      <span class="tier-badge tier-badge--{{ profile.tier.badge_theme|default:'bronze' }}">{{ profile.tier.name|default:"Bronce" }}</span>
+      <strong>{{ profile.tier.discount_percent|default:0|floatformat:0 }}% descuento automático</strong>
+    </div>
+    {% if next_tier %}
+    <p>Progreso hacia <b>{{ next_tier.name }}</b> ({{ next_tier.discount_percent|floatformat:0 }}% OFF): faltan <b>{{ orders_needed }} pedido(s)</b> o <b>${{ spent_needed|floatformat:2 }} USD</b>.</p>
+    <progress class="perfil-tier-progress" value="{{ progress_percent }}" max="100">{{ progress_percent }}%</progress>
+    {% else %}
+    <p>¡Alcanzaste el nivel más alto del club Senkaimon Reborn!</p>
+    <progress class="perfil-tier-progress" value="100" max="100">100%</progress>
+    {% endif %}
+  </div>
+</section>
+
+<section class="perfil-panel">
+  <div class="perfil-panel-head">
+    <div class="perfil-panel-title-wrap">
+      <span class="perfil-panel-icon is-amber" aria-hidden="true">★</span>
+      <div>
+        <h3>Canjear Senkai Points por Cupones</h3>
+        <small>Descuento directo aplicado al instante en tu checkout</small>
+      </div>
+    </div>
+  </div>
+  <div class="perfil-redeem-grid">
+    {% for pack in reward_packs %}
+    <article class="perfil-redeem-card">
+      <span class="perfil-chip-pts">{{ pack.points }} PTS</span>
+      <h4>{{ pack.label }}</h4>
+      <p>{{ pack.description }}</p>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="pack_key" value="{{ pack.key }}">
+        <button
+          type="submit"
+          class="perfil-cta-btn button-full"
+          {% if profile.senkai_points < pack.points %}disabled{% endif %}
+        >
+          {% if profile.senkai_points >= pack.points %}Canjear {{ pack.points }} PTS{% else %}Faltan puntos{% endif %}
+        </button>
+      </form>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+
+<div class="perfil-two-col-split">
+  <section class="perfil-panel">
+    <div class="perfil-panel-head">
+      <div class="perfil-panel-title-wrap">
+        <span class="perfil-panel-icon is-lime" aria-hidden="true">🎟</span>
+        <div>
+          <h3>Mis Cupones</h3>
+          <small>Aplica el código en la bolsa antes de confirmar tu pedido</small>
+        </div>
+      </div>
+    </div>
+    {% if coupons %}
+    <div class="perfil-coupon-list">
+      {% for coupon in coupons %}
+      <article class="perfil-coupon-item {% if coupon.is_used %}is-used{% endif %}">
+        <div>
+          <strong class="perfil-coupon-code">{{ coupon.code }}</strong>
+          <small>${{ coupon.discount_amount|floatformat:2 }} OFF · mín. ${{ coupon.min_order_total|floatformat:2 }}</small>
+        </div>
+        <div class="perfil-coupon-actions">
+          {% if coupon.is_used %}
+            <span class="perfil-sec-pill is-amber">USADO</span>
+          {% else %}
+            <span class="perfil-sec-pill is-lime">DISPONIBLE</span>
+            <button type="button" class="button button-quiet perfil-btn-sm" data-copy-code="{{ coupon.code }}">Copiar</button>
+          {% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="perfil-empty-inline">
+      <p>Aún no has canjeado cupones. Cuando acumules puntos, canjéalos aquí.</p>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="perfil-panel">
+    <div class="perfil-panel-head">
+      <div class="perfil-panel-title-wrap">
+        <span class="perfil-panel-icon is-amber" aria-hidden="true">↻</span>
+        <div>
+          <h3>Historial de Puntos</h3>
+          <small>Últimos 30 movimientos</small>
+        </div>
+      </div>
+    </div>
+    {% if transactions %}
+    <div class="perfil-tx-list">
+      {% for tx in transactions %}
+      <div class="perfil-tx-row">
+        <div>
+          <b>{{ tx.description }}</b>
+          <small>{{ tx.created_at|date:"d/m/Y H:i" }} · Balance: {{ tx.balance_after }} PTS</small>
+        </div>
+        <strong class="{% if tx.points >= 0 %}is-positive{% else %}is-negative{% endif %}">
+          {% if tx.points >= 0 %}+{% endif %}{{ tx.points }} PTS
+        </strong>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="perfil-empty-inline">
+      <p>Aún no tienes movimientos de Senkai Points.</p>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

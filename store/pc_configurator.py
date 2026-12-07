@@ -19,7 +19,7 @@ ROLE_LABELS = {
     "cooling": "Refrigeración",
     "case": "Gabinete",
     "fans": "Ventiladores",
-    "accessories": "Accesorios",
+    "accessories": "Periféricos",
 }
 
 MULTIPLE_ROLES = {"fans", "accessories"}
@@ -31,6 +31,8 @@ def normalize(value):
 
 
 def product_role(product):
+    if getattr(getattr(product, "department", None), "code", "") == "peripherals":
+        return "accessories"
     category = normalize(product.category.name)
     parent = normalize(product.category.parent.name) if product.category.parent_id else ""
     combined = f"{category} {parent}".strip()
@@ -52,7 +54,7 @@ def product_role(product):
         return "case"
     if "ventilador" in combined:
         return "fans"
-    if "accesorio" in combined or "otro componente" in combined:
+    if "accesorio" in combined or "otro componente" in combined or "otros componentes" in combined:
         return "accessories"
     return None
 
@@ -324,7 +326,7 @@ def assess_configuration(selected):
     power_products = [
         item
         for role, items in selected.items()
-        if role != "psu"
+        if role not in ("psu", "accessories")
         for item in items
     ]
     known_power = []

@@ -1,6 +1,7 @@
 import { $, $$, csrfToken, getStore, initDismissibleMessages, notify, prefersReducedMotion, saveStore } from "../utils/dom";
 import { confirmAction } from "../utils/confirm";
 import { copyToClipboard } from "../utils/forms";
+import { initAccountExperience } from "./account";
 import { CartController, type StoreProduct } from "./cart";
 import { initBuilder } from "./builder";
 import { initCatalogAndProduct } from "./catalog";
@@ -255,6 +256,7 @@ function compareProduct(idRaw: string | undefined): void {
 
 const cart = new CartController(catalog);
 cart.init();
+initAccountExperience();
 
 document.addEventListener("click", (event) => {
   const target = (event.target as Element).closest<HTMLElement>("button, a");
