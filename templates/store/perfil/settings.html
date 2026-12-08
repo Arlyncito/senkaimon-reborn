@@ -78,7 +78,7 @@
       </div>
 
       <div class="form-field">
-        <label for="{{ profile_form.preferred_agency.id_for_label }}">{{ profile_form.preferred_agency.label }}</label>
+        <label id="account-agency-label" for="{{ profile_form.preferred_agency.id_for_label }}">{{ profile_form.preferred_agency.label }}</label>
         {{ profile_form.preferred_agency }}
         {% for err in profile_form.preferred_agency.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
       </div>
@@ -95,27 +95,6 @@
           <h3>Seguridad y Contraseña</h3>
           <small>Mantén tu cuenta protegida en Senkaimon Reborn</small>
         </div>
-      </div>
-    </div>
-
-    <div class="perfil-sec-summary">
-      <div class="perfil-security-row">
-        <div>
-          <span>Estado de verificación</span>
-          <small>Perfil de cliente registrado</small>
-        </div>
-        <span class="perfil-sec-pill {% if profile.account_verified or profile.phone and profile.national_id %}is-lime{% else %}is-amber{% endif %}">
-          {% if profile.account_verified or profile.phone and profile.national_id %}VERIFICADA{% else %}PENDIENTE{% endif %}
-        </span>
-      </div>
-      <div class="perfil-security-row">
-        <div>
-          <span>Segundo factor (2FA)</span>
-          <small>Verificación adicional de sesión</small>
-        </div>
-        <span class="perfil-sec-pill {% if profile.two_factor_enabled %}is-lime{% else %}is-amber{% endif %}">
-          {% if profile.two_factor_enabled %}ACTIVO{% else %}INACTIVO{% endif %}
-        </span>
       </div>
     </div>
 

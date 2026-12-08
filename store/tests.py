@@ -30,7 +30,6 @@ from .models import (
     AvailabilityStatus,
     Category,
     CategorySpecification,
-    CreatorCode,
     CustomerProfile,
     Department,
     InventoryMovement,
@@ -189,7 +188,7 @@ class StorefrontTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(list(response.context["products"]), [child_product])
         self.assertEqual(response.context["results_count"], 1)
-        self.assertContains(response, "<h2>Almacenamiento</h2>")
+        self.assertContains(response, '<h1 class="catalog-main-title">Almacenamiento</h1>')
         self.assertContains(response, "Unidades de almacenamiento para tu equipo.")
         self.assertContains(response, 'aria-current="page">Almacenamiento')
 
@@ -404,7 +403,7 @@ class StorefrontTests(TestCase):
         }
 
         response = self.client.post(
-            reverse("store:create_order"),
+            reverse("store:create_digital_order"),
             data=json.dumps(payload),
             content_type="application/json",
         )
@@ -417,7 +416,7 @@ class StorefrontTests(TestCase):
 
         payload["items"][0]["data"] = {}
         invalid = self.client.post(
-            reverse("store:create_order"),
+            reverse("store:create_digital_order"),
             data=json.dumps(payload),
             content_type="application/json",
         )
@@ -1173,11 +1172,12 @@ class StorefrontTests(TestCase):
         response = self.client.get(reverse("store:component_catalog"), {"page": 1})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["products"][0]["id"], self.product.pk)
-        homepage = self.client.get(reverse("store:home"))
-        self.assertContains(homepage, "1. Componentes")
-        self.assertContains(homepage, "2. Tu configuración")
-        self.assertContains(homepage, "3. Compatibilidad y resumen")
-        self.assertContains(homepage, "builder-visual-items")
+        configurator = self.client.get(reverse("store:configurator"))
+        self.assertEqual(configurator.status_code, 200)
+        self.assertContains(configurator, "Componentes disponibles")
+        self.assertContains(configurator, "VISTA DEL ENSAMBLE")
+        self.assertContains(configurator, "Verificaciones de compatibilidad")
+        self.assertContains(configurator, "builder-slots")
 
     def test_catalog_paginates_and_keeps_query_parameters(self):
         for index in range(17):
@@ -2194,7 +2194,7 @@ class StageThreeCustomerTiersAndAdminTests(TestCase):
             "password1": "Senkaimon!2026Pass",
             "password2": "Senkaimon!2026Pass",
         })
-        self.assertRedirects(response, reverse("store:account"))
+        self.assertRedirects(response, reverse("store:profile_overview"))
         user = get_user_model().objects.get(username="cliente_nuevo")
         self.assertFalse(user.is_staff)
         self.assertFalse(user.is_superuser)
@@ -2809,7 +2809,7 @@ class StageSixProductionReadinessTests(TestCase):
             "password1": "SenkaimonE2E!2026",
             "password2": "SenkaimonE2E!2026",
         })
-        self.assertRedirects(reg_res, reverse("store:account"))
+        self.assertRedirects(reg_res, reverse("store:profile_overview"))
 
         # 2. Sync favorites + create 2 orders as customer
         sync_res = self.client.post(
@@ -3188,8 +3188,9 @@ class StageSevenStudioRedesignAndShippingTests(TestCase):
         )
         self.client.force_login(customer)
         account_res = self.client.post(
-            reverse("store:account"),
+            reverse("store:profile_settings"),
             {
+                "form_type": "profile",
                 "first_name": "Ana",
                 "last_name": "Pérez",
                 "national_id": "V-25123456",
@@ -3203,8 +3204,9 @@ class StageSevenStudioRedesignAndShippingTests(TestCase):
         self.assertEqual(account_res.status_code, 200)
         home_res = self.client.get(reverse("store:home"))
         self.assertContains(home_res, "Agencia ZOOM Chacaíto, Caracas")
-        self.assertNotContains(home_res, 'name="shipping_carrier"')
+        self.assertContains(home_res, 'name="shipping_carrier"')
 
+        # Uses profile default when omitted in payload
         order_res = self.client.post(
             reverse("store:create_order"),
             data=json.dumps({
@@ -3222,6 +3224,27 @@ class StageSevenStudioRedesignAndShippingTests(TestCase):
         order = Order.objects.get(reference=order_res.json()["reference"])
         self.assertEqual(order.shipping_carrier, Order.ShippingCarrier.ZOOM)
         self.assertEqual(order.shipping_agency, "Agencia ZOOM Chacaíto, Caracas")
+
+        # Allows overriding carrier/agency directly in checkout payload
+        override_res = self.client.post(
+            reverse("store:create_order"),
+            data=json.dumps({
+                "checkout_version": 2,
+                "customer_first_name": "Ana",
+                "customer_last_name": "Pérez",
+                "national_id": "V-25123456",
+                "contact_phone": "+58 412 555 0101",
+                "contact_email": "zoom@example.com",
+                "shipping_carrier": "mrw",
+                "shipping_agency": "Agencia MRW Sabana Grande, Caracas",
+                "items": [{"id": self.cpu.pk, "quantity": 1, "data": {}}],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(override_res.status_code, 201)
+        override_order = Order.objects.get(reference=override_res.json()["reference"])
+        self.assertEqual(override_order.shipping_carrier, Order.ShippingCarrier.MRW)
+        self.assertEqual(override_order.shipping_agency, "Agencia MRW Sabana Grande, Caracas")
 
 
 class StageEightDirectTopUpSystemTests(TestCase):
@@ -3311,8 +3334,23 @@ class StageEightDirectTopUpSystemTests(TestCase):
         from .services import fulfill_topup_order
 
         pkg = RechargePackage.objects.select_related("product", "game").get(provider_sku="FF-100-10")
-        order_res = self.client.post(
+        rejected_cart = self.client.post(
             reverse("store:create_order"),
+            data=json.dumps({
+                "customer": "Gamer Prueba",
+                "contact_phone": "+58 412 555 0199",
+                "items": [{
+                    "id": pkg.product_id,
+                    "quantity": 1,
+                    "data": {"player_user_id": "99887766", "player_nickname": "SENK_9988PRO"},
+                }],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(rejected_cart.status_code, 400)
+
+        order_res = self.client.post(
+            reverse("store:create_digital_order"),
             data=json.dumps({
                 "customer": "Gamer Prueba",
                 "contact_phone": "+58 412 555 0199",
@@ -3350,7 +3388,7 @@ class StageEightDirectTopUpSystemTests(TestCase):
     def test_failed_topup_allows_admin_retry_on_order_detail(self):
         pkg = RechargePackage.objects.select_related("product", "game").get(provider_sku="BS-100")
         order_res = self.client.post(
-            reverse("store:create_order"),
+            reverse("store:create_digital_order"),
             data=json.dumps({
                 "customer": "Gamer Retry",
                 "contact_phone": "+58 412 555 0188",
@@ -3480,30 +3518,33 @@ class StageNineCustomerDashboardTests(TestCase):
         self.assertContains(overview, "SENKAI POINTS")
         self.assertContains(overview, "BRONCE")
 
-    def test_creator_code_and_idempotent_points_on_paid_order(self):
-        CreatorCode.objects.create(
-            code="SENKAI2026",
-            creator_name="Senkai Creator",
-            bonus_points_per_order=25,
-            active=True,
-        )
+    def test_idempotent_points_unified_perfil_footer_and_security_headers(self):
+        # 1. Anonymous user sees no Admin link in footer & /cuenta/ redirects cleanly to /perfil/
+        anon_home = self.client.get(reverse("store:home"))
+        self.assertNotContains(anon_home, reverse("store_admin:dashboard"))
+        robots = self.client.get(reverse("store:robots_txt")).content.decode()
+        self.assertIn("Disallow: /perfil/", robots)
+
         self.client.force_login(self.user)
-        bad_res = self.client.post(
-            reverse("store:profile_link_creator"),
-            {"code": "NO_EXISTE"},
-            follow=True,
-        )
-        self.assertContains(bad_res, "no existe")
+        cust_home = self.client.get(reverse("store:home"))
+        self.assertNotContains(cust_home, reverse("store_admin:dashboard"))
+        legacy_redirect = self.client.get(reverse("store:account"))
+        self.assertRedirects(legacy_redirect, reverse("store:profile_overview"))
 
-        ok_res = self.client.post(
-            reverse("store:profile_link_creator"),
-            {"code": "senkai2026"},
-            follow=True,
-        )
-        self.assertContains(ok_res, "SENKAI2026")
+        perfil_res = self.client.get(reverse("store:profile_overview"))
+        self.assertIn("no-store", perfil_res.headers.get("Cache-Control", ""))
+        self.assertNotContains(perfil_res, "VERIFICADA")
+        self.assertNotContains(perfil_res, "Autenticación 2FA")
+        self.assertNotContains(perfil_res, "Código de Creador")
 
+        fav_res = self.client.get(reverse("store:profile_favorites"))
+        self.assertEqual(fav_res.status_code, 200)
+        rewards_res = self.client.get(reverse("store:profile_rewards"))
+        self.assertContains(rewards_res, "Escalera de Niveles")
+
+        # 2. Digital direct order requires no ZOOM/MRW/national_id and awards base points cleanly
         order_res = self.client.post(
-            reverse("store:create_order"),
+            reverse("store:create_digital_order"),
             data=json.dumps({
                 "customer": "Ichigo Kurosaki",
                 "contact_phone": "+58 412 111 2233",
@@ -3517,20 +3558,26 @@ class StageNineCustomerDashboardTests(TestCase):
         )
         self.assertEqual(order_res.status_code, 201)
         order = Order.objects.get(reference=order_res.json()["reference"])
-        self.assertEqual(order.creator_code, "SENKAI2026")
+        self.assertEqual(order.national_id, "")
+        self.assertEqual(order.shipping_carrier, "")
 
-        # Mark PAID -> awards 20 base points ($10 * 2) + 25 creator bonus = 45 PTS
+        # Mark PAID -> awards 20 base points ($10 * 2)
         change_order_status(order_id=order.pk, new_status=Order.Status.PAID, actor=self.admin)
         profile = self.user.customer_profile
         profile.refresh_from_db()
-        self.assertEqual(profile.senkai_points, 45)
-        self.assertEqual(PointsTransaction.objects.filter(user=self.user).count(), 2)
+        self.assertEqual(profile.senkai_points, 20)
+        self.assertEqual(PointsTransaction.objects.filter(user=self.user).count(), 1)
 
         # Idempotent re-award must not duplicate points
         second = award_order_senkai_points(order_id=order.pk)
         self.assertEqual(second, 0)
         profile.refresh_from_db()
-        self.assertEqual(profile.senkai_points, 45)
+        self.assertEqual(profile.senkai_points, 20)
+
+        # Staff sees Admin footer link
+        self.client.force_login(self.admin)
+        admin_home = self.client.get(reverse("store:home"))
+        self.assertContains(admin_home, reverse("store_admin:dashboard"))
 
     def test_saved_game_accounts_crud_idor_and_topup_integration(self):
         self.client.force_login(self.user)
@@ -3623,7 +3670,7 @@ class StageNineCustomerDashboardTests(TestCase):
         self.assertEqual(ok_val.json()["discount"], "1.00")
 
         order_res = self.client.post(
-            reverse("store:create_order"),
+            reverse("store:create_digital_order"),
             data=json.dumps({
                 "customer": "Ichigo Kurosaki",
                 "contact_phone": "+58 412 111 2233",
@@ -3648,7 +3695,7 @@ class StageNineCustomerDashboardTests(TestCase):
 
         # Attempting reuse must fail with 400
         reuse_res = self.client.post(
-            reverse("store:create_order"),
+            reverse("store:create_digital_order"),
             data=json.dumps({
                 "customer": "Ichigo Kurosaki",
                 "contact_phone": "+58 412 111 2233",

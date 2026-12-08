@@ -661,7 +661,6 @@ class Order(models.Model):
     coupon_discount = models.DecimalField(
         "descuento por cupón", max_digits=10, decimal_places=2, default=Decimal("0")
     )
-    creator_code = models.CharField("código de creador", max_length=40, blank=True)
     points_awarded = models.BooleanField("puntos acreditados", default=False)
     status = models.CharField(
         "estado", max_length=24, choices=Status.choices, default=Status.PENDING_CONTACT
@@ -1163,26 +1162,6 @@ class LoyaltyTier(models.Model):
         return [line.strip() for line in (self.perks or "").splitlines() if line.strip()]
 
 
-class CreatorCode(models.Model):
-    code = models.CharField("código", max_length=40, unique=True)
-    creator_name = models.CharField("creador o partner", max_length=80)
-    bonus_points_per_order = models.PositiveIntegerField("puntos extra por pedido", default=10)
-    active = models.BooleanField("activo", default=True)
-    created_at = models.DateTimeField("fecha de creación", auto_now_add=True)
-
-    class Meta:
-        ordering = ("code",)
-        verbose_name = "código de creador"
-        verbose_name_plural = "códigos de creador"
-
-    def save(self, *args, **kwargs):
-        self.code = str(self.code or "").strip().upper()
-        super().save(*args, **kwargs)
-
-    def __str__(self):
-        return f"{self.code} · {self.creator_name}"
-
-
 class CustomerProfile(models.Model):
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL, verbose_name="usuario",
@@ -1212,14 +1191,6 @@ class CustomerProfile(models.Model):
     senkai_points = models.PositiveIntegerField("Senkai Points", default=0)
     two_factor_enabled = models.BooleanField("2FA activo", default=False)
     account_verified = models.BooleanField("cuenta verificada", default=False)
-    linked_creator_code = models.ForeignKey(
-        CreatorCode,
-        verbose_name="código de creador vinculado",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="supporters",
-    )
     created_at = models.DateTimeField("registro", auto_now_add=True)
     updated_at = models.DateTimeField("actualizado", auto_now=True)
 

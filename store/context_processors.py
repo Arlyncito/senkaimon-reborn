@@ -54,7 +54,7 @@ def customer_context(request):
             "has_active_recharges": has_active_recharges,
         }
     profile = (
-        CustomerProfile.objects.select_related("tier", "linked_creator_code")
+        CustomerProfile.objects.select_related("tier")
         .filter(user=user)
         .first()
     )

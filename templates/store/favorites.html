@@ -1,8 +1,14 @@
 {% extends "store/base.html" %}
 {% block title %}Mis favoritos · {{ config.name }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex,nofollow">{% endblock %}
+{% block canonical_tag %}{% endblock %}
 {% block content %}
 <main id="main-content" tabindex="-1" class="wrap collection-page">
+  <nav class="catalog-breadcrumbs" aria-label="Ruta de navegación">
+    <a href="{% url 'store:home' %}">Inicio</a>
+    <span aria-hidden="true">/</span>
+    <span aria-current="page">Favoritos</span>
+  </nav>
   <div class="section-heading collection-heading">
     <div><span class="eyebrow">GUARDADOS EN TU SESIÓN</span><h1>Mis favoritos <span class="collection-count" data-favorite-count>0</span></h1><p>Tus productos guardados sincronizados en este navegador y tu cuenta.</p></div>
     <div class="collection-actions">

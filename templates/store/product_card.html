@@ -26,7 +26,11 @@
       <span class="availability availability-{{ product.availability_status.code }}">{{ product.availability_status.name }}</span>
     </div>
     <div class="product-actions">
+      {% if product.department.code == "gaming-digital" %}
+      <button class="button button-green" type="button" data-direct-digital-buy="{{ product.pk }}" {% if not product.is_available %}disabled{% endif %}>Comprar directo</button>
+      {% else %}
       <button class="button button-dark" type="button" data-add-cart="{{ product.pk }}" {% if not product.is_available %}disabled{% endif %}>Añadir</button>
+      {% endif %}
       <a class="button button-quiet" href="{% url 'store:product_detail' product.slug %}">Detalles</a>
     </div>
     <div class="product-utilities">

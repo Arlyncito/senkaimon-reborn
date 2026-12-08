@@ -367,9 +367,17 @@ def home(request, department_code=None, category_slug=None, offers_only=False, o
                 product.pk for product in featured + best_sellers + home_offers
             ]
         ).order_by("-created_at", "name")[:4])
+    digital_showcase_products = []
+    if show_home_sections:
+        digital_showcase_products = set_product_card_specs(list(
+            public_products_queryset().filter(
+                department__code=Department.DIGITAL,
+                recharge_package__isnull=True,
+            ).order_by("-featured", "-created_at")[:4]
+        ))
     all_card_products = (
         list(page_obj.object_list) + featured + home_offers
-        + latest_products + best_sellers
+        + latest_products + best_sellers + digital_showcase_products
     )
     set_product_card_specs(all_card_products)
     card_product_by_id = {}
@@ -522,12 +530,7 @@ def home(request, department_code=None, category_slug=None, offers_only=False, o
                 ).select_related("product", "product__availability_status"),
             )
         )[:4],
-        "digital_showcase_products": set_product_card_specs(list(
-            public_products_queryset().filter(
-                department__code=Department.DIGITAL,
-                recharge_package__isnull=True,
-            ).order_by("-featured", "-created_at")[:4]
-        )),
+        "digital_showcase_products": digital_showcase_products,
         "brands": available_brands,
         "filter_departments": filter_departments,
         "availability_statuses": availability_statuses,
@@ -797,6 +800,10 @@ def recharge_games(request):
     digital_products = set_product_card_specs(
         list(digital_products_qs.order_by("-featured", "-created_at")[:24])
     )
+    crumbs = _breadcrumb_ld(request, [
+        ("Inicio", reverse("store:home")),
+        ("Gaming y Recargas", reverse("store:recharges")),
+    ])
     return render(request, "store/recharge_games.html", {
         "config": StoreSettings.current(),
         "departments": department_options(),
@@ -806,6 +813,7 @@ def recharge_games(request):
         "selected_category": selected_category_slug,
         "product_payload": [serialize_product(product) for product in digital_products],
         "search": query,
+        "structured_data": [crumbs],
     })
 
 
@@ -1017,7 +1025,7 @@ def _comparison_best_index(key, values):
 @require_GET
 def compare_products(request):
     product_ids, error = _requested_product_ids(request.GET.get("ids", ""), 4)
-    products = _public_products_by_ids(product_ids)
+    products = set_product_card_specs(_public_products_by_ids(product_ids))
     if len(products) != len(product_ids):
         error = "Uno o más productos ya no están publicados."
     if len({product.category_id for product in products}) > 1:
@@ -1298,7 +1306,17 @@ def validate_topup_player(request):
 
 @require_POST
 def create_order(request):
-    if not consume_rate_limit("order-submit", request, limit=30, window_seconds=600):
+    return _process_order_creation(request, digital_only=False)
+
+
+@require_POST
+def create_digital_order(request):
+    return _process_order_creation(request, digital_only=True)
+
+
+def _process_order_creation(request, *, digital_only: bool):
+    scope = "digital-order-submit" if digital_only else "order-submit"
+    if not consume_rate_limit(scope, request, limit=30, window_seconds=600):
         return JsonResponse(
             {"error": "Demasiadas solicitudes seguidas. Espera un momento antes de enviar otro pedido."},
             status=429,
@@ -1313,7 +1331,7 @@ def create_order(request):
         return JsonResponse({"error": "La tienda todavía no ha configurado su WhatsApp."}, status=503)
     items = payload.get("items")
     if not isinstance(items, list) or not items or len(items) > 40:
-        return JsonResponse({"error": "El carrito está vacío o supera el límite permitido."}, status=400)
+        return JsonResponse({"error": "El pedido está vacío o supera el límite permitido."}, status=400)
 
     client_token = None
     raw_token = payload.get("client_token")
@@ -1328,55 +1346,63 @@ def create_order(request):
 
     customer_first_name = str(payload.get("customer_first_name", "")).strip()
     customer_last_name = str(payload.get("customer_last_name", "")).strip()
-    national_id = str(payload.get("national_id", "")).strip().upper()
+    national_id = "" if digital_only else str(payload.get("national_id", "")).strip().upper()
     customer = str(payload.get("customer", "")).strip()
     contact_phone = str(payload.get("contact_phone", "")).strip()
     contact_email = str(payload.get("contact_email", "")).strip()
-    shipping_carrier = str(payload.get("shipping_carrier", "")).strip().lower()
-    shipping_agency = str(payload.get("shipping_agency", "")).strip()
+    shipping_carrier = "" if digital_only else str(payload.get("shipping_carrier", "")).strip().lower()
+    shipping_agency = "" if digital_only else str(payload.get("shipping_agency", "")).strip()
     notes = str(payload.get("notes", "")).strip()
 
-    if request.user.is_authenticated:
+    if not digital_only and request.user.is_authenticated:
         user_profile = getattr(request.user, "customer_profile", None)
-        if user_profile and user_profile.preferred_carrier and user_profile.preferred_agency:
-            shipping_carrier = user_profile.preferred_carrier.lower()
-            shipping_agency = user_profile.preferred_agency.strip()
+        if user_profile:
+            if not shipping_carrier and user_profile.preferred_carrier:
+                shipping_carrier = user_profile.preferred_carrier.lower()
+            if not shipping_agency and user_profile.preferred_agency:
+                shipping_agency = user_profile.preferred_agency.strip()
 
-    is_v2_checkout = payload.get("checkout_version") == 2 or any(
-        (customer_first_name, customer_last_name, national_id, shipping_carrier, shipping_agency)
-    )
-    if is_v2_checkout:
-        if len(customer_first_name) < 2 or len(customer_first_name) > 60:
-            return JsonResponse({"error": "Indica tu nombre (entre 2 y 60 caracteres)."}, status=400)
-        if len(customer_last_name) < 2 or len(customer_last_name) > 60:
-            return JsonResponse({"error": "Indica tu apellido (entre 2 y 60 caracteres)."}, status=400)
-        id_digits = re.sub(r"\D", "", national_id)
-        if (
-            len(id_digits) < 6
-            or len(id_digits) > 12
-            or len(national_id) > 24
-            or not re.fullmatch(r"[VEJPG]?-?[\d.\s]{5,18}", national_id)
-        ):
-            return JsonResponse(
-                {"error": "Indica una cédula válida (ejemplo: V-25123456)."},
-                status=400,
-            )
-        if not contact_email:
-            return JsonResponse({"error": "Indica tu correo electrónico."}, status=400)
-        if shipping_carrier not in (Order.ShippingCarrier.ZOOM, Order.ShippingCarrier.MRW):
-            return JsonResponse(
-                {"error": "Configura tu empresa de envío (ZOOM o MRW) en tu perfil de cuenta."},
-                status=400,
-            )
-        if len(shipping_agency) < 5 or len(shipping_agency) > 240:
-            return JsonResponse(
-                {"error": "Configura la dirección de tu agencia ZOOM o MRW en tu perfil de cuenta."},
-                status=400,
-            )
-        customer = f"{customer_first_name} {customer_last_name}".strip()[:100]
+    if digital_only:
+        if not customer and (customer_first_name or customer_last_name):
+            customer = f"{customer_first_name} {customer_last_name}".strip()
+        if not customer or len(customer) < 2 or len(customer) > 100:
+            return JsonResponse({"error": "Indica tu nombre (entre 2 y 100 caracteres)."}, status=400)
     else:
-        if not customer or len(customer) > 100:
-            return JsonResponse({"error": "Indica tu nombre (máximo 100 caracteres)."}, status=400)
+        is_v2_checkout = payload.get("checkout_version") == 2 or any(
+            (customer_first_name, customer_last_name, national_id, shipping_carrier, shipping_agency)
+        )
+        if is_v2_checkout:
+            if len(customer_first_name) < 2 or len(customer_first_name) > 60:
+                return JsonResponse({"error": "Indica tu nombre (entre 2 y 60 caracteres)."}, status=400)
+            if len(customer_last_name) < 2 or len(customer_last_name) > 60:
+                return JsonResponse({"error": "Indica tu apellido (entre 2 y 60 caracteres)."}, status=400)
+            id_digits = re.sub(r"\D", "", national_id)
+            if (
+                len(id_digits) < 6
+                or len(id_digits) > 12
+                or len(national_id) > 24
+                or not re.fullmatch(r"[VEJPG]?-?[\d.\s]{5,18}", national_id)
+            ):
+                return JsonResponse(
+                    {"error": "Indica una cédula válida (ejemplo: V-25123456)."},
+                    status=400,
+                )
+            if not contact_email:
+                return JsonResponse({"error": "Indica tu correo electrónico."}, status=400)
+            if shipping_carrier not in (Order.ShippingCarrier.ZOOM, Order.ShippingCarrier.MRW):
+                return JsonResponse(
+                    {"error": "Selecciona una empresa de envío válida (ZOOM o MRW)."},
+                    status=400,
+                )
+            if len(shipping_agency) < 5 or len(shipping_agency) > 240:
+                return JsonResponse(
+                    {"error": "Indica la dirección de tu agencia ZOOM o MRW."},
+                    status=400,
+                )
+            customer = f"{customer_first_name} {customer_last_name}".strip()[:100]
+        else:
+            if not customer or len(customer) > 100:
+                return JsonResponse({"error": "Indica tu nombre (máximo 100 caracteres)."}, status=400)
 
     if (
         len(contact_phone) < 6
@@ -1399,13 +1425,13 @@ def create_order(request):
         product_ids = set()
         for item in items:
             if not isinstance(item, dict):
-                return JsonResponse({"error": "Hay un artículo inválido en el carrito."}, status=400)
+                return JsonResponse({"error": "Hay un artículo inválido en la solicitud."}, status=400)
             raw_id = item.get("id")
             if isinstance(raw_id, bool) or not str(raw_id).isdigit():
-                return JsonResponse({"error": "Un producto del carrito no es válido."}, status=400)
+                return JsonResponse({"error": "Un producto seleccionado no es válido."}, status=400)
             product_ids.add(int(raw_id))
     except (TypeError, ValueError):
-        return JsonResponse({"error": "Un producto del carrito no es válido."}, status=400)
+        return JsonResponse({"error": "Un producto seleccionado no es válido."}, status=400)
     sorted_product_ids = sorted(product_ids)
 
     class _CheckoutValidationAbort(Exception):
@@ -1427,7 +1453,7 @@ def create_order(request):
                     department__active=True,
                     category__active=True,
                 ).select_related(
-                    "availability_status"
+                    "availability_status", "department"
                 ).prefetch_related("order_fields").order_by("pk")
             )
             products = {product.pk: product for product in locked_products}
@@ -1457,6 +1483,21 @@ def create_order(request):
                 ):
                     raise _CheckoutValidationAbort(
                         JsonResponse({"error": "Revisa la disponibilidad y cantidad de tus productos."}, status=400)
+                    )
+                is_digital_item = (
+                    package is not None or product.department.code == Department.DIGITAL
+                )
+                if digital_only and not is_digital_item:
+                    raise _CheckoutValidationAbort(
+                        JsonResponse({
+                            "error": f"{product.name} es un producto físico y debe tramitarse desde la bolsa."
+                        }, status=400)
+                    )
+                if not digital_only and is_digital_item:
+                    raise _CheckoutValidationAbort(
+                        JsonResponse({
+                            "error": f"{product.name} es un producto/recarga digital con compra directa independiente."
+                        }, status=400)
                     )
                 if isinstance(item.get("quantity"), bool) or str(item.get("quantity", "")).strip() != str(quantity):
                     raise _CheckoutValidationAbort(
@@ -1613,16 +1654,6 @@ def create_order(request):
                 total = max(Decimal("0.00"), total - coupon_discount)
                 applied_coupon_code = coupon_obj.code
 
-            order_creator_code = ""
-            if order_user is not None:
-                linked_profile = getattr(order_user, "customer_profile", None)
-                if (
-                    linked_profile
-                    and linked_profile.linked_creator_code_id
-                    and linked_profile.linked_creator_code.active
-                ):
-                    order_creator_code = linked_profile.linked_creator_code.code
-
             order = Order.objects.create(
                 reference=f"SR-{uuid.uuid4().hex[:10].upper()}",
                 user=order_user,
@@ -1640,7 +1671,6 @@ def create_order(request):
                 player_nickname=player_nickname,
                 coupon_code=applied_coupon_code,
                 coupon_discount=coupon_discount,
-                creator_code=order_creator_code,
                 notes=notes,
                 items=saved_items,
                 subtotal=subtotal,

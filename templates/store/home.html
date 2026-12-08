@@ -3,7 +3,7 @@
 {% block og_title %}{% if selected_category_object %}{{ selected_category_object.name }} · {{ config.name }}{% elif selected_department_object %}{{ selected_department_object.name }} · {{ config.name }}{% elif discounted %}Ofertas · {{ config.name }}{% else %}{{ config.name|default:"SENKAIMON REBORN" }} · Tecnología y gaming{% endif %}{% endblock %}
 {% block content %}
 <main id="main-content" tabindex="-1">
-  {% if not selected_department and not selected_category and not search and not discounted and not request.GET.favoritos %}
+  {% if not selected_department and not selected_category and not selected_brand and not search and not discounted and not request.GET.favoritos %}
   <section class="hero">
     <div class="hero-glow" aria-hidden="true"></div>
     <div class="wrap hero-grid">
@@ -141,7 +141,7 @@
     </div>
     <div class="home-brand-grid">
       {% for brand in featured_brands %}
-      <a class="home-brand-pill" href="{% url 'store:home' %}?marca={{ brand.brand|urlencode }}">
+      <a class="home-brand-pill" href="{% url 'store:home' %}?marca={{ brand.brand|urlencode }}#catalogo">
         <span class="brand-monogram" aria-hidden="true">{{ brand.brand|slice:":2"|upper }}</span>
         <span class="brand-pill-copy">
           <b>{{ brand.brand }}</b>

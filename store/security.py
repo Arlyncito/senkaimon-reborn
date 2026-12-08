@@ -1,9 +1,17 @@
 import hashlib
+from django.conf import settings
 from django.core.cache import cache
 
 
 def client_ip_hash(request) -> str:
-    remote_addr = str(request.META.get("REMOTE_ADDR", "") or "unknown")
+    remote_addr = str(request.META.get("REMOTE_ADDR", "") or "")
+    if getattr(settings, "USE_X_FORWARDED_HOST", False):
+        forwarded_for = str(request.META.get("HTTP_X_FORWARDED_FOR", "") or "")
+        if forwarded_for:
+            candidate = forwarded_for.split(",")[0].strip()
+            if candidate:
+                remote_addr = candidate
+    remote_addr = remote_addr or "unknown"
     return hashlib.sha256(remote_addr.encode("utf-8")).hexdigest()
 
 

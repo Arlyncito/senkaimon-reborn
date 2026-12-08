@@ -13,7 +13,7 @@
   <div class="perfil-rewards-pts-card">
     <span class="perfil-modal-eyebrow">TU BALANCE ACTUAL</span>
     <strong>★ {{ profile.senkai_points }} PTS</strong>
-    <p>Ganas 2 Senkai Points por cada $1.00 USD en pedidos confirmados{% if profile.linked_creator_code %} + {{ profile.linked_creator_code.bonus_points_per_order }} PTS extra con {{ profile.linked_creator_code.code }}{% endif %}.</p>
+    <p>Ganas 2 Senkai Points por cada $1.00 USD en pedidos confirmados.</p>
   </div>
   <div class="perfil-rewards-tier-card">
     <div class="perfil-tier-top">
@@ -29,6 +29,28 @@
     {% endif %}
   </div>
 </section>
+
+{% if active_tiers %}
+<section class="perfil-panel">
+  <div class="perfil-panel-head">
+    <div class="perfil-panel-title-wrap">
+      <span class="perfil-panel-icon is-lime" aria-hidden="true">◆</span>
+      <div>
+        <h3>Escalera de Niveles del Club</h3>
+        <small>Sube de rango por compras completadas o gasto acumulado</small>
+      </div>
+    </div>
+  </div>
+  <div class="tier-ladder">
+    {% for tier in active_tiers %}
+    <span class="tier-step {% if profile.tier_id == tier.pk %}is-current{% endif %}">
+      <b>{{ tier.name }}</b>
+      <small>{{ tier.discount_percent|floatformat:0 }}% OFF</small>
+    </span>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
 
 <section class="perfil-panel">
   <div class="perfil-panel-head">

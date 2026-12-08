@@ -12,7 +12,6 @@ from django.utils import timezone
 
 from .models import (
     AdminNotification,
-    CreatorCode,
     CustomerProfile,
     InventoryMovement,
     LoyaltyTier,
@@ -893,22 +892,9 @@ def award_order_senkai_points(*, order_id):
         if not order.user_id or order.points_awarded or order.status not in QUALIFIED_TIER_STATUSES:
             return 0
         get_or_create_customer_profile(order.user)
-        profile = _lock_if_supported(
-            CustomerProfile.objects.select_related("linked_creator_code")
-        ).get(user=order.user)
+        profile = _lock_if_supported(CustomerProfile.objects.all()).get(user=order.user)
 
         base_points = max(1, int((order.total or Decimal("0.00")) * 2))
-        creator_code_obj = None
-        creator_code_value = (order.creator_code or "").strip().upper()
-        if creator_code_value:
-            creator_code_obj = CreatorCode.objects.filter(
-                code__iexact=creator_code_value, active=True
-            ).first()
-        elif profile.linked_creator_code_id and profile.linked_creator_code.active:
-            creator_code_obj = profile.linked_creator_code
-
-        bonus_points = int(creator_code_obj.bonus_points_per_order) if creator_code_obj else 0
-
         profile.senkai_points += base_points
         PointsTransaction.objects.create(
             user=order.user,
@@ -918,38 +904,11 @@ def award_order_senkai_points(*, order_id):
             balance_after=profile.senkai_points,
             description=f"Compra {order.reference}",
         )
-        if bonus_points > 0:
-            profile.senkai_points += bonus_points
-            PointsTransaction.objects.create(
-                user=order.user,
-                order=order,
-                kind=PointsTransaction.Kind.EARN_BONUS,
-                points=bonus_points,
-                balance_after=profile.senkai_points,
-                description=f"Bono código {creator_code_obj.code} · {order.reference}",
-            )
-            if not order.creator_code:
-                order.creator_code = creator_code_obj.code
 
         profile.save(update_fields=("senkai_points", "updated_at"))
         order.points_awarded = True
-        order.save(update_fields=("points_awarded", "creator_code", "updated_at"))
-        return base_points + bonus_points
-
-
-def bind_creator_code(*, user, raw_code: str) -> CreatorCode:
-    code_value = str(raw_code or "").strip().upper()
-    if not code_value:
-        raise ValidationError("Ingresa un código de creador válido.")
-    creator = CreatorCode.objects.filter(code__iexact=code_value, active=True).first()
-    if not creator:
-        raise ValidationError("Ese código de creador no existe o no está activo.")
-    with transaction.atomic():
-        get_or_create_customer_profile(user)
-        profile = _lock_if_supported(CustomerProfile.objects.all()).get(user=user)
-        profile.linked_creator_code = creator
-        profile.save(update_fields=("linked_creator_code", "updated_at"))
-    return creator
+        order.save(update_fields=("points_awarded", "updated_at"))
+        return base_points
 
 
 def redeem_points_for_coupon(*, user, pack_key: str) -> RewardCoupon:

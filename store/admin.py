@@ -16,7 +16,6 @@ from .models import (
     AvailabilityStatus,
     Category,
     CategorySpecification,
-    CreatorCode,
     CustomerProfile,
     Department,
     InventoryMovement,
@@ -306,13 +305,6 @@ class TierAuditEventAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
-
-
-@admin.register(CreatorCode)
-class CreatorCodeAdmin(admin.ModelAdmin):
-    list_display = ("code", "creator_name", "bonus_points_per_order", "active", "created_at")
-    list_editable = ("bonus_points_per_order", "active")
-    search_fields = ("code", "creator_name")
 
 
 @admin.register(SavedGameAccount)

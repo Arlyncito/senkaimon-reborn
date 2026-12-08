@@ -13,7 +13,6 @@ from .models import (
     AvailabilityStatus,
     Category,
     CategorySpecification,
-    CreatorCode,
     CustomerProfile,
     Department,
     LoyaltyTier,
@@ -1005,22 +1004,6 @@ class CustomerProfileForm(forms.Form):
         return sanitize_uploaded_image(
             uploaded, max_bytes=4 * 1024 * 1024, field_label="El avatar"
         )
-
-
-class CreatorCodeForm(forms.Form):
-    code = forms.CharField(
-        label="Código de creador o partner",
-        max_length=40,
-        widget=forms.TextInput(
-            attrs={
-                "placeholder": "Ej. SENKAI2026",
-                "autocomplete": "off",
-            }
-        ),
-    )
-
-    def clean_code(self):
-        return (self.cleaned_data.get("code") or "").strip().upper()
 
 
 class SavedGameAccountForm(forms.ModelForm):

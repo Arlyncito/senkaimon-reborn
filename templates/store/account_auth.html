@@ -1,6 +1,7 @@
 {% extends "store/base.html" %}
 {% block title %}{% if mode == "register" %}Crear cuenta{% else %}Iniciar sesión{% endif %} · {{ config.name|default:"SENKAIMON REBORN" }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex,nofollow">{% endblock %}
+{% block canonical_tag %}{% endblock %}
 {% block content %}
 <main id="main-content" tabindex="-1" class="wrap account-auth-page">
   <div class="account-auth-shell">

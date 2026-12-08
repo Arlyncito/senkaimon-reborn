@@ -1,5 +1,5 @@
 import { $, $$, notify } from "../utils/dom";
-import { attachDialogBackdropClose, handleFocusTrap } from "../utils/dialog";
+import { handleFocusTrap } from "../utils/dialog";
 import { copyToClipboard } from "../utils/forms";
 
 interface SavedGameMeta {
@@ -62,19 +62,6 @@ export function initAccountExperience(): void {
       return;
     }
     handleFocusTrap(drawer, event);
-  });
-
-  // Creator code modal
-  const creatorDialog = $<HTMLDialogElement>("#creator-code-dialog");
-  attachDialogBackdropClose(creatorDialog);
-  $$<HTMLElement>("[data-open-creator-modal]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      creatorDialog?.showModal();
-      $<HTMLInputElement>("input[name='code']", creatorDialog ?? document)?.focus();
-    });
-  });
-  $$<HTMLElement>("[data-close-creator-modal]").forEach((btn) => {
-    btn.addEventListener("click", () => creatorDialog?.close());
   });
 
   // Coupon code clipboard buttons

@@ -5,6 +5,7 @@ import { initAccountExperience } from "./account";
 import { CartController, type StoreProduct } from "./cart";
 import { initBuilder } from "./builder";
 import { initCatalogAndProduct } from "./catalog";
+import { openDigitalCheckout } from "./digitalCheckout";
 import { initDirectTopUp } from "./topup";
 
 function collectCatalog(): Map<number, StoreProduct> {
@@ -149,7 +150,7 @@ function applyFavoriteFilter(): void {
       const grid = $("[data-favorites-grid]");
       if (grid) {
         grid.innerHTML =
-          '<div class="empty-state favorites-empty"><span class="empty-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20.5 4.9 13.8a4.7 4.7 0 0 1 6.7-6.6L12 7.6l.4-.4a4.7 4.7 0 0 1 6.7 6.6z"/></svg></span><h2>Aún no tienes favoritos guardados</h2><p>Marca productos con el corazón mientras exploras para compararlos y retomarlos después.</p><a class="button button-volt" href="/">Explorar catálogo</a></div>';
+          '<div class="empty-state favorites-empty"><span class="empty-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20.5 4.9 13.8a4.7 4.7 0 0 1 6.7-6.6L12 7.6l.4-.4a4.7 4.7 0 0 1 6.7 6.6z"/></svg></span><h2>Aún no tienes favoritos guardados</h2><p>Marca productos con el corazón mientras exploras para compararlos y retomarlos después.</p><a class="button button-volt" href="/catalogo/">Explorar catálogo</a></div>';
       }
     }
     return;
@@ -166,7 +167,7 @@ function applyFavoriteFilter(): void {
     const results = $("#catalog-results");
     if (results) {
       results.innerHTML =
-        '<div class="empty-state"><span class="empty-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20.5 4.9 13.8a4.7 4.7 0 0 1 6.7-6.6L12 7.6l.4-.4a4.7 4.7 0 0 1 6.7 6.6z"/></svg></span><h3>No hay favoritos en esta selección.</h3><p>En el catálogo toca el corazón para guardar piezas y verlas filtradas aquí.</p><a class="button button-volt" href="/">Explorar catálogo</a></div>';
+        '<div class="empty-state"><span class="empty-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20.5 4.9 13.8a4.7 4.7 0 0 1 6.7-6.6L12 7.6l.4-.4a4.7 4.7 0 0 1 6.7 6.6z"/></svg></span><h3>No hay favoritos en esta selección.</h3><p>En el catálogo toca el corazón para guardar piezas y verlas filtradas aquí.</p><a class="button button-volt" href="/catalogo/">Explorar catálogo</a></div>';
     }
   }
 }
@@ -268,11 +269,24 @@ document.addEventListener("click", (event) => {
     cart.showCart(false);
   } else if (target.matches("[data-add-cart]")) {
     const id = Number(target.dataset.addCart);
-    if (!catalog.get(id)) {
+    const product = catalog.get(id);
+    if (!product) {
       notify("No se pudo leer este producto.");
       return;
     }
+    if (product.department === "gaming-digital") {
+      void openDigitalCheckout({ product, quantity: 1 });
+      return;
+    }
     cart.addToCart(id);
+  } else if (target.matches("[data-direct-digital-buy]")) {
+    const id = Number(target.dataset.directDigitalBuy);
+    const product = catalog.get(id);
+    if (!product) {
+      notify("No se pudo leer este producto digital.", "error");
+      return;
+    }
+    void openDigitalCheckout({ product, quantity: 1 });
   } else if (target.matches("[data-favorite]")) {
     event.preventDefault();
     toggleFavorite(target.dataset.favorite);
@@ -360,7 +374,7 @@ initCatalogAndProduct({
   applyFavoriteFilter,
 });
 initBuilder(registerProducts, cart);
-initDirectTopUp(cart);
+initDirectTopUp();
 syncFavoriteButtons();
 updateComponentLinks();
 applyFavoriteFilter();
@@ -403,31 +417,44 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-// Dynamic ZOOM / MRW agency label in customer account profile form
-const accountCarrierInputs = $$<HTMLInputElement>('.account-form input[name="preferred_carrier"]');
-const accountAgencyLabel = $("#account-agency-label");
-const accountAgencyInput = $<HTMLInputElement>('.account-form input[name="preferred_agency"]');
-const syncAccountAgencyCopy = () => {
-  const selected = accountCarrierInputs.find((input) => input.checked)?.value || "";
-  if (accountAgencyLabel) {
-    accountAgencyLabel.textContent =
-      selected === "mrw"
-        ? "Dirección de la agencia MRW más cercana"
-        : selected === "zoom"
-          ? "Dirección de la agencia ZOOM más cercana"
-          : "Dirección de la agencia ZOOM / MRW más cercana";
-  }
-  if (accountAgencyInput) {
-    accountAgencyInput.placeholder =
-      selected === "mrw"
-        ? "Ej. Agencia MRW Altamira, Av. San Juan Bosco, Caracas"
-        : "Ej. Agencia ZOOM Chacaíto, Caracas";
-  }
+// Dynamic ZOOM / MRW agency labels across profile settings and checkout
+const bindCarrierLabelSync = (
+  carrierInputs: HTMLInputElement[],
+  agencyLabel: HTMLElement | null,
+  agencyInput: HTMLInputElement | null,
+) => {
+  if (!carrierInputs.length) return;
+  const syncCopy = () => {
+    const selected = carrierInputs.find((input) => input.checked)?.value || "";
+    if (agencyLabel) {
+      agencyLabel.textContent =
+        selected === "mrw"
+          ? "Dirección de la agencia MRW más cercana *"
+          : selected === "zoom"
+            ? "Dirección de la agencia ZOOM más cercana *"
+            : "Dirección de la agencia ZOOM / MRW más cercana *";
+    }
+    if (agencyInput) {
+      agencyInput.placeholder =
+        selected === "mrw"
+          ? "Ej. Agencia MRW Altamira, Av. San Juan Bosco, Caracas"
+          : "Ej. Agencia ZOOM Chacaíto, Caracas";
+    }
+  };
+  carrierInputs.forEach((input) => input.addEventListener("change", syncCopy));
+  syncCopy();
 };
-if (accountCarrierInputs.length) {
-  accountCarrierInputs.forEach((input) => input.addEventListener("change", syncAccountAgencyCopy));
-  syncAccountAgencyCopy();
-}
+
+bindCarrierLabelSync(
+  $$<HTMLInputElement>('.perfil-form-stack input[name="preferred_carrier"], .account-form input[name="preferred_carrier"]'),
+  $("#account-agency-label"),
+  $<HTMLInputElement>('.perfil-form-stack input[name="preferred_agency"], .account-form input[name="preferred_agency"]'),
+);
+bindCarrierLabelSync(
+  $$<HTMLInputElement>('#cart-checkout-form input[name="shipping_carrier"]'),
+  $("#checkout-agency-label"),
+  $<HTMLInputElement>("#order-shipping-agency"),
+);
 
 // Subtle viewport scroll reveal (respects reduced motion)
 const revealNodes = $$<HTMLElement>("[data-reveal]");

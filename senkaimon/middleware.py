@@ -29,8 +29,11 @@ SENSITIVE_NO_STORE_PREFIXES = (
     "/admin/",
     "/administracion/",
     "/cuenta/",
+    "/perfil/",
     "/api/cuenta/",
+    "/api/perfil/",
     "/api/pedido/",
+    "/api/recargas/pedido/",
 )
 
 STOREFRONT_CSP = (

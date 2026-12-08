@@ -1,6 +1,7 @@
 import { $, $$, csrfToken, escapeHtml, getStore, money, notify, saveStore } from "../utils/dom";
 import { attachDialogBackdropClose, handleFocusTrap } from "../utils/dialog";
 import { clearFormErrors, setButtonLoading, setFieldError } from "../utils/forms";
+import { openDigitalCheckout, promptGuestBenefitsBeforeCheckout } from "./digitalCheckout";
 
 export interface OrderFieldDef {
   key: string;
@@ -55,7 +56,8 @@ export class CartController {
           originalPrice: Number(line.originalPrice || line.price || 0),
           required: Array.isArray(line.required) ? (line.required as string[]) : [],
           data: line.data && typeof line.data === "object" ? (line.data as Record<string, string>) : {},
-        }));
+        }))
+        .filter((line) => line.department !== "gaming-digital");
     }
     for (const line of this.cart) {
       if (!this.catalog.has(line.id)) {
@@ -90,25 +92,35 @@ export class CartController {
       ["#order-cedula", "order-cedula-error"],
       ["#order-phone", "order-phone-error"],
       ["#order-email", "order-email-error"],
+      ["#order-shipping-agency", "order-shipping-agency-error"],
     ].forEach(([selector, errorId]) => {
       $<HTMLInputElement>(selector)?.addEventListener("input", (event) => {
         setFieldError(event.currentTarget as HTMLInputElement, errorId, "");
       });
     });
 
-    $$<HTMLButtonElement>("[data-cart-step-tab]").forEach((tab) => {
-      tab.addEventListener("click", () => {
-        const targetStep = tab.dataset.cartStepTab === "checkout" ? "checkout" : "bag";
-        this.setStep(targetStep);
-      });
-    });
-    $("[data-cart-continue]")?.addEventListener("click", () => {
+    const proceedToCheckoutStep = async () => {
       if (!this.cart.length) {
         notify("Agrega al menos un producto antes de continuar.");
         return;
       }
+      const allowed = await promptGuestBenefitsBeforeCheckout();
+      if (!allowed) return;
       this.setStep("checkout");
       $("#order-first-name")?.focus();
+    };
+
+    $$<HTMLButtonElement>("[data-cart-step-tab]").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        if (tab.dataset.cartStepTab === "checkout") {
+          void proceedToCheckoutStep();
+          return;
+        }
+        this.setStep("bag");
+      });
+    });
+    $("[data-cart-continue]")?.addEventListener("click", () => {
+      void proceedToCheckoutStep();
     });
     $("[data-cart-back]")?.addEventListener("click", () => {
       this.setStep("bag");
@@ -349,6 +361,10 @@ export class CartController {
       notify("Este producto no está disponible para agregar a la bolsa.", "warning");
       return;
     }
+    if (product.department === "gaming-digital") {
+      void openDigitalCheckout({ product, quantity, data });
+      return;
+    }
     const cleanQty = Math.max(1, Math.min(99, Math.trunc(quantity) || 1));
     const key = JSON.stringify(data);
     const existing = this.cart.find(
@@ -491,6 +507,7 @@ export class CartController {
     const cedulaInput = $<HTMLInputElement>("#order-cedula");
     const phoneInput = $<HTMLInputElement>("#order-phone");
     const emailInput = $<HTMLInputElement>("#order-email");
+    const agencyInput = $<HTMLInputElement>("#order-shipping-agency");
     const noteInput = $<HTMLTextAreaElement>("#order-note");
 
     if (checkoutForm) clearFormErrors(checkoutForm);
@@ -504,8 +521,9 @@ export class CartController {
     const customerPhone = phoneInput?.value.trim() || "";
     const phoneDigits = customerPhone.replace(/\D/g, "");
     const customerEmail = emailInput?.value.trim() || "";
-    const selectedCarrier = (checkoutForm?.dataset.profileCarrier || "").trim().toLowerCase();
-    const shippingAgency = (checkoutForm?.dataset.profileAgency || "").trim();
+    const selectedCarrierInput = $<HTMLInputElement>('input[name="shipping_carrier"]:checked', checkoutForm || document);
+    const selectedCarrier = (selectedCarrierInput?.value || "").trim().toLowerCase();
+    const shippingAgency = (agencyInput?.value.trim() || "");
     const idDigits = nationalId.replace(/\D/g, "");
 
     if (firstName.length < 2) {
@@ -529,13 +547,12 @@ export class CartController {
       firstInvalid = firstInvalid || emailInput;
     }
     if ((selectedCarrier !== "zoom" && selectedCarrier !== "mrw") || shippingAgency.length < 5) {
-      const profileShipErr = $("#order-shipping-profile-error");
-      if (profileShipErr) {
-        profileShipErr.textContent = "Registra primero tu agencia ZOOM o MRW en Mi cuenta.";
-      }
-      const configLink = $<HTMLAnchorElement>("[data-configure-shipping-link]");
-      firstInvalid = firstInvalid || configLink;
-      notify("Configura tu empresa y agencia de envío (ZOOM o MRW) en tu perfil.", "warning");
+      setFieldError(
+        agencyInput,
+        "order-shipping-agency-error",
+        "Elige ZOOM o MRW e indica la dirección de tu agencia (mínimo 5 caracteres).",
+      );
+      firstInvalid = firstInvalid || agencyInput;
     }
 
     if (firstInvalid) {
@@ -607,7 +624,15 @@ export class CartController {
       if (couponStatusEl) couponStatusEl.hidden = true;
       sessionStorage.removeItem("sr_checkout_token");
       this.render();
-      checkoutForm?.reset();
+      if (checkoutForm) {
+        checkoutForm.reset();
+        $$<HTMLInputElement>("input[data-default-value]", checkoutForm).forEach((el) => {
+          el.value = el.dataset.defaultValue || "";
+        });
+        $$<HTMLInputElement>("input[data-default-checked]", checkoutForm).forEach((el) => {
+          el.checked = el.dataset.defaultChecked === "true";
+        });
+      }
 
       const successBox = $("#cart-success");
       const refNode = $("#cart-success-ref");

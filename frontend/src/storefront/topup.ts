@@ -1,6 +1,7 @@
 import { $, $$, csrfToken, money, notify } from "../utils/dom";
 import { setButtonLoading } from "../utils/forms";
-import type { CartController } from "./cart";
+import { openDigitalCheckout } from "./digitalCheckout";
+import type { StoreProduct } from "./cart";
 
 interface ValidateIdResponse {
   valid: boolean;
@@ -10,7 +11,7 @@ interface ValidateIdResponse {
   error?: string;
 }
 
-export function initDirectTopUp(cart: CartController): void {
+export function initDirectTopUp(): void {
   const studio = $<HTMLElement>("#topup-studio");
   if (!studio) return;
 
@@ -243,8 +244,26 @@ export function initDirectTopUp(cart: CartController): void {
     if (requiresZone || requiresServer) {
       orderData.player_zone_id = zone_or_server;
     }
-    cart.addToCart(selectedPackageId, orderData, quantity);
-    cart.showCart(true);
+    const syntheticProduct: StoreProduct = {
+      id: selectedPackageId,
+      name: `${studio.dataset.gameName || "Recarga"} · ${selectedPackageName}`.trim(),
+      sku: "",
+      price: selectedPackagePrice,
+      originalPrice: selectedPackagePrice,
+      stock: true,
+      department: "gaming-digital",
+      category: studio.dataset.gameName || "Recarga directa",
+      category_id: 0,
+      required: [],
+    };
+    await openDigitalCheckout({
+      product: syntheticProduct,
+      quantity,
+      data: orderData,
+      playerUserId: user_id,
+      playerZoneId: requiresZone || requiresServer ? zone_or_server : "",
+      playerNickname: verifiedNickname,
+    });
   });
 
   // Auto-select prefilled package (Repeat flow) or first available package

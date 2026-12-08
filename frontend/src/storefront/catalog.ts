@@ -163,7 +163,8 @@ export function initCatalogAndProduct(options: {
     if (!link) return;
     event.preventDefault();
     void loadCatalog(link.href);
-    const catalogTop = ($("#catalogo")?.offsetTop || 0) - 140;
+    const catalogNode = $("#catalogo");
+    const catalogTop = (catalogNode ? catalogNode.getBoundingClientRect().top + window.scrollY : 0) - 140;
     window.scrollTo({
       top: Math.max(0, catalogTop),
       behavior: prefersReducedMotion() ? "auto" : "smooth",

@@ -18,7 +18,6 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
 from ..forms import (
-    CreatorCodeForm,
     CustomerLoginForm,
     CustomerProfileForm,
     CustomerRegistrationForm,
@@ -38,7 +37,6 @@ from ..models import (
 from ..security import consume_rate_limit
 from ..services import (
     REWARD_COUPON_CATALOG,
-    bind_creator_code,
     get_or_create_customer_profile,
     redeem_points_for_coupon,
     sync_customer_tier,
@@ -48,7 +46,7 @@ from ..topup_providers import get_provider
 from .helpers import department_options, public_products_queryset, serialize_product, set_product_card_specs
 
 
-def _safe_next_url(request, default_url="store:account"):
+def _safe_next_url(request, default_url="store:profile_overview"):
     next_url = request.POST.get("next") or request.GET.get("next") or ""
     if next_url and url_has_allowed_host_and_scheme(
         next_url,
@@ -62,7 +60,7 @@ def _safe_next_url(request, default_url="store:account"):
 @ensure_csrf_cookie
 def customer_register(request):
     if request.user.is_authenticated:
-        return redirect("store:account")
+        return redirect("store:profile_overview")
     if request.method == "POST" and not consume_rate_limit(
         "customer-register", request, limit=8, window_seconds=3600
     ):
@@ -107,7 +105,7 @@ def customer_register(request):
 @ensure_csrf_cookie
 def customer_login(request):
     if request.user.is_authenticated:
-        return redirect("store_admin:dashboard" if request.user.is_staff else "store:account")
+        return redirect("store_admin:dashboard" if request.user.is_staff else "store:profile_overview")
     if request.method == "POST":
         username_probe = str(request.POST.get("username", "")).strip().lower()[:150]
         if not consume_rate_limit(
@@ -139,7 +137,7 @@ def customer_login(request):
         user = form.get_user()
         login(request, user)
         get_or_create_customer_profile(user)
-        default_target = "store_admin:dashboard" if user.is_staff else "store:account"
+        default_target = "store_admin:dashboard" if user.is_staff else "store:profile_overview"
         return redirect(_safe_next_url(request, default_target))
     return render(request, "store/account_auth.html", {
         "mode": "login",
@@ -229,6 +227,10 @@ def _base_perfil_context(request, profile, active_nav):
     )
     saved_accounts_count = SavedGameAccount.objects.filter(user=request.user).count()
     active_coupons_count = RewardCoupon.objects.filter(user=request.user, is_used=False).count()
+    favorite_ids = [
+        int(pk) for pk in (profile.favorite_product_ids or [])
+        if isinstance(pk, int) and pk > 0
+    ][:100]
     return {
         "profile": profile,
         "active_nav": active_nav,
@@ -236,6 +238,7 @@ def _base_perfil_context(request, profile, active_nav):
         "completed_orders_count": order_stats["completed"] or 0,
         "saved_accounts_count": saved_accounts_count,
         "active_coupons_count": active_coupons_count,
+        "favorites_count": len(favorite_ids),
         "config": StoreSettings.current(),
         "departments": department_options(),
         **tier_info,
@@ -275,44 +278,27 @@ def _build_order_repeat_url(order, package_by_product):
 
 
 @login_required(login_url="store:login")
-@ensure_csrf_cookie
 def customer_account(request):
-    profile = sync_customer_tier(request.user, reason="Consulta de perfil") or get_or_create_customer_profile(request.user)
-    if request.method == "POST":
-        profile_form = CustomerProfileForm(request.POST, request.FILES, user=request.user)
-        if profile_form.is_valid():
-            _apply_profile_form(request, profile, profile_form)
-            messages.success(request, "Tus datos de perfil se actualizaron.")
-            return redirect("store:account")
-    else:
-        profile_form = CustomerProfileForm(
-            user=request.user,
-            initial=_initial_profile_form_data(request.user, profile),
-        )
+    return redirect("store:profile_overview")
 
-    tier_info = _compute_tier_progress(profile)
-    orders_qs = Order.objects.filter(user=request.user).prefetch_related("lines").order_by("-created_at")
-    orders_page = Paginator(orders_qs, 10).get_page(request.GET.get("page"))
 
+@login_required(login_url="store:login")
+@ensure_csrf_cookie
+def profile_favorites(request):
+    profile = get_or_create_customer_profile(request.user)
+    context = _base_perfil_context(request, profile, "favorites")
     favorite_ids = [
         int(pk) for pk in (profile.favorite_product_ids or [])
         if isinstance(pk, int) and pk > 0
     ][:100]
-    favorite_products = list(public_products_queryset().filter(pk__in=favorite_ids))
-    set_product_card_specs(favorite_products)
-    favorite_payload = [serialize_product(product) for product in favorite_products]
-
-    return render(request, "store/account_dashboard.html", {
-        "profile": profile,
-        "profile_form": profile_form,
-        **tier_info,
-        "orders": orders_page.object_list,
-        "page_obj": orders_page,
+    favorite_products = set_product_card_specs(
+        list(public_products_queryset().filter(pk__in=favorite_ids))
+    )
+    context.update({
         "favorite_products": favorite_products,
-        "product_payload": favorite_payload,
-        "config": StoreSettings.current(),
-        "departments": department_options(),
+        "product_payload": [serialize_product(product) for product in favorite_products],
     })
+    return render(request, "store/perfil/favorites.html", context)
 
 
 @login_required(login_url="store:login")
@@ -342,15 +328,16 @@ def profile_overview(request):
     context.update({
         "greeting_prefix": _time_greeting(),
         "recent_orders": recent_orders,
-        "creator_form": CreatorCodeForm(
-            initial={"code": profile.linked_creator_code.code if profile.linked_creator_code_id else ""}
-        ),
         "security_status": {
             "has_password": request.user.has_usable_password(),
-            "two_factor_enabled": profile.two_factor_enabled,
-            "account_verified": profile.account_verified or bool(profile.phone and profile.national_id),
             "whatsapp_linked": bool(profile.phone),
             "whatsapp_masked": profile.phone,
+            "shipping_ready": bool(profile.preferred_carrier and profile.preferred_agency),
+            "shipping_label": (
+                f"{profile.get_preferred_carrier_display()} · {profile.preferred_agency}"
+                if profile.preferred_carrier and profile.preferred_agency
+                else ""
+            ),
         },
     })
     return render(request, "store/perfil/overview.html", context)
@@ -558,45 +545,6 @@ def profile_settings(request):
         "password_form": password_form,
     })
     return render(request, "store/perfil/settings.html", context)
-
-
-@login_required(login_url="store:login")
-@require_POST
-def profile_link_creator(request):
-    wants_json = (
-        "application/json" in (request.headers.get("Accept") or "")
-        or request.content_type == "application/json"
-    )
-    if wants_json:
-        try:
-            body = json.loads(request.body or "{}")
-            raw_code = body.get("code", "")
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            return JsonResponse({"error": "Solicitud inválida."}, status=400)
-    else:
-        raw_code = request.POST.get("code", "")
-
-    try:
-        creator = bind_creator_code(user=request.user, raw_code=raw_code)
-    except ValidationError as exc:
-        msg = exc.message if hasattr(exc, "message") else str(exc)
-        if wants_json:
-            return JsonResponse({"error": msg}, status=400)
-        messages.error(request, msg)
-        return redirect("store:profile_overview")
-
-    if wants_json:
-        return JsonResponse({
-            "ok": True,
-            "code": creator.code,
-            "creator_name": creator.creator_name,
-            "bonus_points": creator.bonus_points_per_order,
-        })
-    messages.success(
-        request,
-        f"Código {creator.code} ({creator.creator_name}) vinculado. Ganarás +{creator.bonus_points_per_order} PTS extra por compra confirmada.",
-    )
-    return redirect("store:profile_overview")
 
 
 @login_required(login_url="store:login")

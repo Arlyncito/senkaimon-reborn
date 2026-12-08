@@ -66,25 +66,6 @@
   </article>
 </section>
 
-<section class="perfil-creator-banner" aria-label="Código de Creador o Referido">
-  <div class="perfil-creator-art" aria-hidden="true">
-    <span>★</span>
-  </div>
-  <div class="perfil-creator-copy">
-    <div class="perfil-creator-title-row">
-      <h2>Código de Creador / Referido</h2>
-      <span class="perfil-creator-badge">★ Gana Puntos Extra</span>
-      {% if profile.linked_creator_code %}
-        <span class="perfil-creator-linked">Activo: <b>{{ profile.linked_creator_code.code }}</b> (+{{ profile.linked_creator_code.bonus_points_per_order }} PTS)</span>
-      {% endif %}
-    </div>
-    <p>Apoya a tu creador o amigo favorito en cada recarga y acumula puntos extra para canjear por cupones de descuento.</p>
-  </div>
-  <button type="button" class="perfil-cta-btn" data-open-creator-modal>
-    {% if profile.linked_creator_code %}CAMBIAR CÓDIGO{% else %}INGRESAR CÓDIGO{% endif %}
-  </button>
-</section>
-
 <section class="perfil-quick-section" aria-label="Accesos rápidos">
   <h3 class="perfil-section-kicker">Accesos Rápidos</h3>
   <div class="perfil-quick-grid">
@@ -192,25 +173,21 @@
       </div>
       <div class="perfil-security-row">
         <div>
-          <span>Autenticación 2FA</span>
-          <small>Protección en segundo factor</small>
+          <span>Envío preferido</span>
+          <small>{% if security_status.shipping_ready %}{{ security_status.shipping_label }}{% else %}Sin agencia registrada{% endif %}</small>
         </div>
-        {% if security_status.two_factor_enabled %}
-          <span class="perfil-sec-pill is-lime">ACTIVO</span>
+        {% if security_status.shipping_ready %}
+          <a class="perfil-sec-pill is-lime" href="{% url 'store:profile_settings' %}">EDITAR ›</a>
         {% else %}
-          <span class="perfil-sec-pill is-amber">INACTIVO</span>
+          <a class="perfil-sec-pill is-amber" href="{% url 'store:profile_settings' %}">CONFIGURAR</a>
         {% endif %}
       </div>
       <div class="perfil-security-row">
         <div>
-          <span>Cuenta</span>
-          <small>Cédula y perfil validados</small>
+          <span>Favoritos guardados</span>
+          <small>{{ favorites_count }} producto{{ favorites_count|pluralize:"s" }} sincronizado{{ favorites_count|pluralize:"s" }}</small>
         </div>
-        {% if security_status.account_verified %}
-          <span class="perfil-sec-pill is-lime">✓ VERIFICADA</span>
-        {% else %}
-          <a class="perfil-sec-pill is-amber" href="{% url 'store:profile_settings' %}">COMPLETAR</a>
-        {% endif %}
+        <a class="perfil-sec-pill is-lime" href="{% url 'store:profile_favorites' %}">VER LISTA ›</a>
       </div>
       <div class="perfil-security-row">
         <div>
@@ -226,28 +203,4 @@
     </div>
   </article>
 </section>
-
-<dialog class="perfil-modal" id="creator-code-dialog" aria-labelledby="creator-modal-title">
-  <div class="perfil-modal-head">
-    <div>
-      <span class="perfil-modal-eyebrow">CÓDIGO DE CREADOR / REFERIDO</span>
-      <h3 id="creator-modal-title">Vincular código de creador</h3>
-    </div>
-    <button type="button" class="icon-button" data-close-creator-modal aria-label="Cerrar modal">
-      <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-    </button>
-  </div>
-  <form method="post" action="{% url 'store:profile_link_creator' %}" class="perfil-modal-form" id="creator-code-form">
-    {% csrf_token %}
-    <div class="form-field">
-      <label for="{{ creator_form.code.id_for_label }}">Código del creador</label>
-      {{ creator_form.code }}
-      <small>Al vincular un código activo, acumularás Senkai Points extra cada vez que se confirme un pedido.</small>
-    </div>
-    <div class="perfil-modal-actions">
-      <button type="button" class="button button-quiet" data-close-creator-modal>Cancelar</button>
-      <button type="submit" class="perfil-cta-btn">Vincular código</button>
-    </div>
-  </form>
-</dialog>
 {% endblock %}

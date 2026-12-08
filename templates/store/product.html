@@ -65,7 +65,11 @@
       </div>
       {% endif %}
       <div class="detail-actions">
+        {% if product.department.code == "gaming-digital" %}
+        <button class="button button-green" type="button" data-direct-digital-buy="{{ product.pk }}" {% if not product.is_available %}disabled{% endif %}>Comprar directo →</button>
+        {% else %}
         <button class="button button-dark" type="button" data-add-cart="{{ product.pk }}" {% if not product.is_available %}disabled{% endif %}>Añadir a la bolsa</button>
+        {% endif %}
         {% if product.department.code == "components" %}
         <button class="button button-quiet" type="button" data-compare="{{ product.pk }}" aria-pressed="false"><span data-compare-label>Comparar</span></button>
         {% endif %}

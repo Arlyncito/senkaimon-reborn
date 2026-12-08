@@ -1,0 +1,30 @@
+{% extends "store/perfil/base_perfil.html" %}
+{% block perfil_title %}Mis Favoritos{% endblock %}
+{% block perfil_content %}
+<header class="perfil-page-head">
+  <div>
+    <span class="perfil-modal-eyebrow">PRODUCTOS GUARDADOS</span>
+    <h1>Mis Favoritos</h1>
+    <p>Tus componentes, periféricos y recargas sincronizados automáticamente con tu cuenta.</p>
+  </div>
+  <a class="perfil-cta-btn" href="{% url 'store:catalog' %}">Explorar catálogo →</a>
+</header>
+
+{% if favorite_products %}
+<section class="perfil-panel">
+  <div class="product-grid" data-favorites-grid>
+    {% for product in favorite_products %}
+      {% include "store/product_card.html" %}
+    {% endfor %}
+  </div>
+</section>
+{{ product_payload|json_script:"component-data" }}
+{% else %}
+<section class="perfil-panel">
+  <div class="perfil-empty-inline">
+    <p>Aún no tienes productos guardados en tu lista de favoritos.</p>
+    <a class="perfil-cta-btn" href="{% url 'store:catalog' %}">Explorar productos →</a>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
