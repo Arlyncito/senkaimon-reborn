@@ -25,7 +25,7 @@
   {% if structured_data %}{{ structured_data|json_ld }}{% endif %}
   {% block head %}{% endblock %}
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
 <a class="skip-link" href="#main-content">Saltar al contenido</a>
 <header class="site-header">
   <div class="wrap header-main">
@@ -159,7 +159,7 @@
     </div>
     <div>
       <h3>Explora</h3>
-      {% for value,label in departments %}{% if value %}<a href="{% url 'store:department' value %}">{{ label }}</a>{% endif %}{% endfor %}
+      {% for value,label in departments %}{% if value and value != "gaming-digital" %}<a href="{% url 'store:department' value %}">{{ label }}</a>{% endif %}{% endfor %}
       <a href="{% url 'store:recharges' %}">Recargas de juegos</a>
       <a href="{% url 'store:offers' %}">Ofertas vigentes</a>
     </div>
@@ -318,22 +318,6 @@
       <button class="button button-green" type="submit">Continuar con el pedido</button>
     </div>
   </form>
-</dialog>
-<dialog class="confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-dialog-title">
-  <div class="order-data-heading">
-    <div>
-      <span class="eyebrow">CONFIRMACIÓN</span>
-      <h2 id="confirm-dialog-title">Confirmar acción</h2>
-    </div>
-    <button class="icon-button" type="button" data-confirm-cancel aria-label="Cerrar">
-      <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-    </button>
-  </div>
-  <p class="confirm-dialog-message" id="confirm-dialog-message"></p>
-  <div class="order-data-actions">
-    <button class="button button-quiet" type="button" data-confirm-cancel>Cancelar</button>
-    <button class="button button-green" type="button" data-confirm-accept>Continuar</button>
-  </div>
 </dialog>
 <div class="scrim" data-close-cart></div>
 {% if request.user.is_authenticated %}

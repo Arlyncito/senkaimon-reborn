@@ -31,25 +31,13 @@
           <span><i>03</i>Compatibilidad en vivo</span>
         </div>
       </div>
-      <div class="hero-art hero-stage hero-stage--{{ config.hero_visual_mode|default:'3d' }}" id="hero-3d-mount" data-hero-mode="{{ config.hero_visual_mode|default:'3d' }}" role="img" aria-label="Setup gaming y estación de hardware">
-        {% if config.hero_visual_mode == "photo" %}
-          {% if config.hero_image %}
-            <img class="hero-photo-img" src="{{ config.hero_image.url }}" alt="{{ config.hero_title }}" width="640" height="520">
-          {% else %}
-            <div class="hero-image hero-photo-artwork" aria-hidden="true"></div>
-          {% endif %}
-          <div class="hero-stage-badge">EDICIÓN STUDIO · HARDWARE REAL</div>
+      <div class="hero-art hero-stage hero-stage--banner">
+        {% if config.hero_image %}
+          <img class="hero-photo-img" src="{{ config.hero_image.url }}" alt="{{ config.hero_title|default:'Portada SENKAIMON REBORN' }}" width="640" height="440" fetchpriority="high" decoding="async">
         {% else %}
-          <div class="hero-image"></div>
-          <div class="hero-stage-hud">
-            <span class="hero-stage-badge">RENDER 3D · RIG MODULAR</span>
-            <div class="hero-preset-bar" role="group" aria-label="Vistas del ensamble 3D">
-              <button type="button" data-hero-preset="iso" aria-pressed="true">Iso</button>
-              <button type="button" data-hero-preset="gpu" aria-pressed="false">GPU</button>
-              <button type="button" data-hero-preset="board" aria-pressed="false">Placa</button>
-            </div>
-          </div>
+          <div class="hero-image hero-photo-artwork" aria-hidden="true"></div>
         {% endif %}
+        <div class="hero-stage-badge">EDICIÓN STUDIO · HARDWARE VERIFICADO</div>
       </div>
     </div>
   </section>
@@ -170,8 +158,7 @@
       <div>
         <span class="eyebrow">{% if discounted %}PRECIOS ESPECIALES{% elif selected_category_object %}CATEGORÍA{% elif selected_department_object %}CATÁLOGO POR DEPARTAMENTO{% else %}LA TIENDA{% endif %}</span>
         {% if selected_category_object %}
-          <h1 class="sr-only">{{ selected_category_object.name }}</h1>
-          <h2>{{ selected_category_object.name }}</h2>
+          <h1 class="catalog-main-title">{{ selected_category_object.name }}</h1>
         {% elif discounted %}
           <h1 class="catalog-main-title">Ofertas reales</h1>
         {% elif selected_department_object %}
@@ -244,45 +231,6 @@
     </dialog>
   </section>
 </main>
-<dialog class="builder-dialog" id="builder-dialog" aria-labelledby="builder-dialog-title" data-catalog-url="{% url 'store:component_catalog' %}" data-summary-url="{% url 'store:configurator_summary' %}" data-auto-open="{{ open_builder_on_load|yesno:'true,false' }}">
-  <form method="dialog" class="dialog-close-row"><span class="eyebrow">CONFIGURADOR DE PC</span><button class="icon-button" aria-label="Cerrar">×</button></form>
-  <h2 id="builder-dialog-title">Arma tu PC</h2>
-  <p>Selecciona piezas del catálogo y revisa compatibilidad basada en los datos técnicos disponibles.</p>
-  <div class="builder-workspace">
-    <section class="builder-zone builder-selector"><h3>1. Componentes</h3><div id="builder-slots"></div></section>
-    <section class="builder-zone builder-visual" aria-label="Vista resumida de la PC configurada">
-      <h3>2. Tu configuración</h3>
-      <div class="pc-tower" aria-hidden="true">
-        <div class="pc-tower-top"><span class="pc-tower-badge">VISTA DEL ENSAMBLE</span><span class="pc-tower-led"></span></div>
-        <div class="pc-tower-window">
-          <div class="pc-tower-layer" data-tower-slot="cpu"><span>CPU</span><b>Sin elegir</b></div>
-          <div class="pc-tower-layer" data-tower-slot="motherboard"><span>MOBO</span><b>Sin elegir</b></div>
-          <div class="pc-tower-layer" data-tower-slot="ram"><span>RAM</span><b>Sin elegir</b></div>
-          <div class="pc-tower-layer" data-tower-slot="gpu"><span>GPU</span><b>Sin elegir</b></div>
-          <div class="pc-tower-layer" data-tower-slot="storage"><span>NVMe</span><b>Sin elegir</b></div>
-          <div class="pc-tower-layer" data-tower-slot="cooling"><span>COOL</span><b>Sin elegir</b></div>
-          <div class="pc-tower-layer" data-tower-slot="psu"><span>PSU</span><b>Sin elegir</b></div>
-          <div class="pc-tower-layer" data-tower-slot="case"><span>CASE</span><b>Sin elegir</b></div>
-        </div>
-        <div class="pc-tower-base"></div>
-      </div>
-      <div class="builder-visual-items" id="builder-visual-items" aria-live="polite"><p>Selecciona componentes para verlos aquí.</p></div>
-    </section>
-    <section class="builder-zone builder-summary">
-      <h3>3. Compatibilidad y resumen</h3>
-      <div id="builder-summary-items"></div>
-      <div class="builder-power">
-        <span>Consumo estimado</span><b id="builder-power">—</b>
-        <span>Potencia recomendada de fuente (con margen)</span><b id="builder-recommended-power">—</b>
-        <progress class="builder-power-meter" id="builder-power-meter" max="1000" value="0" aria-label="Carga estimada de energía en watts"></progress>
-      </div>
-      <div id="builder-compatibility-status" class="compatibility-status" role="status">Selecciona componentes para comprobar la configuración.</div>
-      <div id="builder-warnings" class="builder-warnings"></div>
-      <div class="builder-total">Total actual <b id="builder-total">$0.00</b></div>
-    </section>
-  </div>
-  <div class="builder-actions"><button class="button button-quiet" type="button" id="builder-save">Guardar configuración</button><button class="button button-quiet" type="button" id="builder-load">Cargar guardada</button><button class="button button-quiet" type="button" id="builder-share">Compartir enlace</button><button class="button button-quiet" type="button" id="builder-clear">Vaciar</button><button class="button button-green" type="button" id="builder-cart">Añadir componentes al carrito</button></div>
-</dialog>
 <div class="compare-bar"><span><b data-compare-count>0</b> productos seleccionados para comparar</span><a class="button button-green" href="{% url 'store:compare' %}" data-compare-link>Comparar ahora</a></div>
 {{ product_payload|json_script:"component-data" }}
 {% endblock %}

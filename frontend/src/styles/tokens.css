@@ -1,5 +1,6 @@
 @import "tailwindcss" source("../../../templates");
 @source "../../../frontend/src";
+@import "sweetalert2/dist/sweetalert2.min.css";
 
 @theme {
   --font-display: "Space Grotesk", "Plus Jakarta Sans", system-ui, sans-serif;
@@ -21,10 +22,10 @@
   --color-on-dark: #f1f4ef;
   --color-on-dark-muted: #b0bbb1;
 
-  --color-volt: #9ce600;
-  --color-volt-hover: #b0fa14;
-  --color-moss: #3b6300;
-  --color-moss-soft: #e9f4d4;
+  --color-volt: #a3e635;
+  --color-volt-hover: #bef264;
+  --color-moss: #3f6212;
+  --color-moss-soft: #ecfccb;
 }
 
 :root {
@@ -33,19 +34,28 @@
   --bg-subtle: #eff2ed;
   --bg-dark: #0d100e;
   --bg-dark-elevated: #161b17;
+  --bg-obsidian: #090b0a;
+  --bg-obsidian-surface: #111613;
+  --bg-obsidian-elevated: #171d1a;
   --border-subtle: #dce1d8;
   --border-strong: #bfc7ba;
+  --border-obsidian: rgba(255, 255, 255, 0.1);
+  --border-volt: rgba(163, 230, 53, 0.38);
+  --border: var(--border-subtle);
 
   --ink-primary: #111612;
   --ink-secondary: #48524a;
   --ink-muted: #566158;
+  --ink-obsidian: var(--ink-primary);
+  --text-muted: var(--ink-muted);
   --ink-on-dark: #f1f4ef;
   --ink-on-dark-muted: #b0bbb1;
 
-  --accent-volt: #9ce600;
-  --accent-volt-hover: #b0fa14;
-  --accent-moss: #3b6300;
-  --accent-moss-soft: #e9f4d4;
+  --accent-volt: #a3e635;
+  --accent-volt-hover: #bef264;
+  --accent-volt-ink: #0a1004;
+  --accent-moss: #3f6212;
+  --accent-moss-soft: #ecfccb;
 
   --status-danger: #9b2c24;
   --status-danger-bg: #fcece9;
@@ -60,6 +70,8 @@
   --content: 1280px;
 
   --shadow-card: 0 1px 2px rgba(17, 22, 18, 0.04), 0 8px 24px -12px rgba(17, 22, 18, 0.08);
+  --shadow-bento: 0 18px 42px -24px rgba(9, 11, 10, 0.35), 0 2px 8px -2px rgba(9, 11, 10, 0.08);
+  --shadow-obsidian: 0 24px 50px -24px rgba(0, 0, 0, 0.72);
   --shadow-dialog: 0 24px 64px -12px rgba(13, 16, 14, 0.42);
 }
 
@@ -552,4 +564,64 @@ img {
     transition-duration: 0.01ms !important;
     animation: none !important;
   }
+}
+
+/* SweetAlert2 CSP-safe Senkaimon Studio theme */
+div:where(.swal2-container).sr-swal-container {
+  z-index: 1400;
+}
+
+div:where(.swal2-container) div:where(.swal2-popup).sr-swal-popup {
+  border-radius: 16px;
+  border: 1px solid var(--border-subtle);
+  background: #ffffff;
+  color: var(--ink-primary);
+  padding: 24px;
+  box-shadow: var(--shadow-dialog);
+  font-family: var(--font-sans);
+}
+
+@keyframes sr-swal-pop {
+  from {
+    opacity: 0.9;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+div:where(.swal2-container) div:where(.swal2-popup).sr-swal-popup.swal2-show {
+  animation: sr-swal-pop 0.14s ease-out forwards;
+}
+
+.sr-swal-title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+}
+
+.sr-swal-body {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-secondary);
+}
+
+.sr-swal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  width: 100%;
+  margin-top: 20px;
+}
+
+.sr-swal-confirm,
+.sr-swal-cancel,
+.sr-swal-deny {
+  min-height: 44px;
+  padding: 0 18px;
 }

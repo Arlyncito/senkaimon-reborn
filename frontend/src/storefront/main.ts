@@ -366,18 +366,6 @@ updateComponentLinks();
 applyFavoriteFilter();
 syncAccountFavorites(false);
 
-// Lazy-load 3D hardware showcase only when hero mount requests 3D mode
-const hero3dMount = $("#hero-3d-mount");
-if (hero3dMount && hero3dMount.dataset.heroMode === "3d") {
-  import("./hero3d")
-    .then(({ mountHero3D }) => {
-      mountHero3D(hero3dMount);
-    })
-    .catch(() => {
-      // Static hardware fallback stays visible automatically
-    });
-}
-
 // Accessible Catalog Mega-Menu
 const megaTrigger = $<HTMLButtonElement>("[data-megamenu-trigger]");
 const megaPanel = $("#nav-megamenu");

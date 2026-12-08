@@ -5,6 +5,14 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [tailwindcss()],
   base: "/static/store/dist/",
+  resolve: {
+    alias: [
+      {
+        find: /^sweetalert2$/,
+        replacement: resolve(__dirname, "node_modules/sweetalert2/dist/sweetalert2.esm.js"),
+      },
+    ],
+  },
   build: {
     outDir: resolve(__dirname, "static/store/dist"),
     emptyOutDir: true,

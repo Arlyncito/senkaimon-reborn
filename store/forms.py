@@ -650,8 +650,8 @@ class StoreSettingsForm(forms.ModelForm):
             ("name", "whatsapp", "email", "instagram", "hours"),
         ),
         (
-            "Portada y modo visual",
-            ("hero_visual_mode", "hero_image", "hero_title", "hero_text"),
+            "Portada y banner principal",
+            ("hero_image", "hero_title", "hero_text"),
         ),
         (
             "Historia de marca y políticas legales",
@@ -663,7 +663,7 @@ class StoreSettingsForm(forms.ModelForm):
         model = StoreSettings
         fields = (
             "name", "whatsapp", "email", "instagram", "hours",
-            "hero_visual_mode", "hero_image", "hero_title", "hero_text",
+            "hero_image", "hero_title", "hero_text",
             "about", "terms", "warranty_policy",
         )
         widgets = {
@@ -673,8 +673,7 @@ class StoreSettingsForm(forms.ModelForm):
             "warranty_policy": forms.Textarea(attrs={"rows": 5}),
         }
         help_texts = {
-            "hero_visual_mode": "Elige si la portada muestra el ensamble 3D interactivo o una fotografía cargada abajo.",
-            "hero_image": "Se usa cuando seleccionas «Fotografía de portada» (máximo 8 MB, formato JPG/PNG/WebP).",
+            "hero_image": "Imagen o banner ligero de la portada (máximo 8 MB, formato JPG/PNG/WebP). Si no subes una imagen, se mostrará el arte editorial predeterminado.",
         }
 
     def clean_hero_image(self):

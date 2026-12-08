@@ -3015,8 +3015,8 @@ class StageSevenStudioRedesignAndShippingTests(TestCase):
         with TemporaryDirectory() as media_root:
             with override_settings(MEDIA_ROOT=media_root):
                 home_default = self.client.get(reverse("store:home"))
-                self.assertContains(home_default, 'data-hero-mode="3d"')
-                self.assertContains(home_default, 'data-hero-preset="gpu"')
+                self.assertNotContains(home_default, 'data-hero-mode="3d"')
+                self.assertContains(home_default, 'hero-photo-artwork')
 
                 response = self.client.post(
                     reverse("store_admin:settings"),
@@ -3026,7 +3026,6 @@ class StageSevenStudioRedesignAndShippingTests(TestCase):
                         "email": "hola@senkaimon.test",
                         "instagram": "",
                         "hours": "Lun-Sab",
-                        "hero_visual_mode": StoreSettings.HeroVisualMode.PHOTO,
                         "hero_image": uploaded_test_image("hero-studio.png"),
                         "hero_title": "Estación Obsidian",
                         "hero_text": "Hardware calibrado para gaming y trabajo.",
@@ -3038,11 +3037,9 @@ class StageSevenStudioRedesignAndShippingTests(TestCase):
                 )
                 self.assertEqual(response.status_code, 200)
                 settings_obj = StoreSettings.current()
-                self.assertEqual(settings_obj.hero_visual_mode, StoreSettings.HeroVisualMode.PHOTO)
                 self.assertTrue(bool(settings_obj.hero_image))
 
                 home_photo = self.client.get(reverse("store:home"))
-                self.assertContains(home_photo, 'data-hero-mode="photo"')
                 self.assertContains(home_photo, 'class="hero-photo-img"')
 
     def test_v2_checkout_requires_cedula_full_name_email_zoom_or_mrw_and_agency(self):

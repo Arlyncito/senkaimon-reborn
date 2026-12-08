@@ -1,22 +1,6 @@
 @import "./tokens.css";
 
 /* Header & Navigation */
-.topline {
-  background: var(--bg-dark);
-  color: var(--ink-on-dark-muted);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-}
-
-.topline-inner {
-  min-height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
 .site-header {
   position: sticky;
   top: 0;
@@ -51,6 +35,12 @@
   box-shadow: 0 0 0 3px rgba(59, 99, 0, 0.12);
 }
 
+.header-search:has(:focus-visible) {
+  border-color: var(--accent-volt);
+  outline: 2px solid var(--accent-volt);
+  outline-offset: 2px;
+}
+
 .header-search input {
   width: 100%;
   min-width: 0;
@@ -58,6 +48,9 @@
   background: transparent;
   padding: 0 14px;
   font-size: 14px;
+}
+
+.header-search input:focus {
   outline: none;
 }
 
@@ -775,8 +768,7 @@
 .filter-dialog,
 .builder-dialog,
 .order-data-dialog,
-.image-dialog,
-.confirm-dialog {
+.image-dialog {
   inset: 0;
   margin: auto;
   border: 1px solid var(--border-subtle);
@@ -3224,7 +3216,15 @@
 }
 
 .muted {
+  color: var(--ink-muted);
+}
+
+.site-footer .muted {
   color: var(--ink-on-dark-muted);
+}
+
+body:has(.compare-bar.is-visible) .site-footer {
+  padding-bottom: 92px;
 }
 
 /* Responsive Breakpoints */
@@ -3259,12 +3259,6 @@
 }
 
 @media (max-width: 760px) {
-  .topline-inner {
-    justify-content: center;
-  }
-  .topline-inner span:last-child {
-    display: none;
-  }
   .header-main {
     min-height: 68px;
     gap: 12px;
@@ -4207,28 +4201,6 @@
   gap: 8px;
 }
 
-.confirm-dialog {
-  width: min(440px, calc(100% - 28px));
-  padding: 22px 24px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-surface);
-  color: var(--ink-primary);
-  box-shadow: var(--shadow-dialog);
-}
-
-.confirm-dialog::backdrop {
-  background: rgba(13, 16, 14, 0.72);
-  backdrop-filter: blur(4px);
-}
-
-.confirm-dialog-message {
-  margin: 14px 0 20px;
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--ink-secondary);
-}
-
 /* Compare toggle, Recharge field pills, Legal footer actions */
 .compare-diff-toggle {
   display: inline-flex;
@@ -4282,17 +4254,6 @@
 /* ==========================================================================
    SENKAIMON STUDIO OVERHAUL — DARK-FIRST OBSIDIAN + VOLT HARDWARE SYSTEM
    ========================================================================== */
-:root {
-  --bg-obsidian: #090b0a;
-  --bg-obsidian-surface: #111613;
-  --bg-obsidian-elevated: #171d1a;
-  --border-obsidian: rgba(255, 255, 255, 0.1);
-  --border-volt: rgba(163, 230, 53, 0.38);
-  --accent-volt: #a3e635;
-  --accent-volt-ink: #0a1004;
-  --shadow-bento: 0 18px 42px -24px rgba(9, 11, 10, 0.35), 0 2px 8px -2px rgba(9, 11, 10, 0.08);
-  --shadow-obsidian: 0 24px 50px -24px rgba(0, 0, 0, 0.72);
-}
 
 /* Crisp contrast & motion helpers */
 .button-volt,
@@ -4341,12 +4302,6 @@
 }
 
 /* Header & 1-Row Mega-Menu Navigation */
-.topline {
-  background: #060807;
-  color: #93a197;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-
 .site-header {
   background: rgba(11, 14, 12, 0.94);
   backdrop-filter: blur(14px);
@@ -4713,19 +4668,6 @@
   display: block;
 }
 
-.hero-stage-hud {
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 14px;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
 .hero-stage-badge {
   position: relative;
   z-index: 4;
@@ -4740,37 +4682,11 @@
   letter-spacing: 0.08em;
 }
 
+.hero-stage--banner .hero-stage-badge,
 .hero-stage--photo .hero-stage-badge {
   position: absolute;
   left: 16px;
   bottom: 16px;
-}
-
-.hero-preset-bar {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: 10px;
-  background: rgba(9, 11, 10, 0.82);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  gap: 4px;
-}
-
-.hero-preset-bar button {
-  border: 0;
-  background: transparent;
-  color: #aebcb3;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  padding: 5px 10px;
-  border-radius: 7px;
-  cursor: pointer;
-}
-
-.hero-preset-bar button[aria-pressed="true"] {
-  background: var(--accent-volt);
-  color: var(--accent-volt-ink);
-  font-weight: 700;
 }
 
 /* Dark Hardware Benefits Bar */
@@ -8307,6 +8223,36 @@
   width: 100%;
   height: auto;
 }
+
+/* Accessible touch target & visual consistency baseline */
+.nav-inner a,
+.header-link,
+.cart-trigger {
+  min-height: 44px;
+}
+
+.favorite-button,
+.compare-remove-chip,
+.builder-multi-remove,
+.cart-line-controls button,
+.topup-qty-stepper button,
+.account-drawer-close,
+.product-utilities button {
+  position: relative;
+}
+
+.favorite-button::after,
+.compare-remove-chip::after,
+.builder-multi-remove::after,
+.cart-line-controls button::after,
+.topup-qty-stepper button::after,
+.account-drawer-close::after,
+.product-utilities button::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
 
 
 

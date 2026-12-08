@@ -1,44 +1,57 @@
-import { $ } from "./dom";
-import { attachDialogBackdropClose } from "./dialog";
+import Swal, { type SweetAlertIcon } from "sweetalert2";
 
-export function confirmAction(message: string): Promise<boolean> {
-  const dialog = $<HTMLDialogElement>("#confirm-dialog");
-  const messageNode = $("#confirm-dialog-message");
-  const acceptButton = $<HTMLButtonElement>("[data-confirm-accept]", dialog || undefined);
-  const cancelButtons = dialog
-    ? [...dialog.querySelectorAll<HTMLButtonElement>("[data-confirm-cancel]")]
-    : [];
+export interface ConfirmOptions {
+  title?: string;
+  confirmText?: string;
+  cancelText?: string;
+  icon?: SweetAlertIcon;
+  danger?: boolean;
+}
 
-  if (!dialog || !messageNode || !acceptButton) {
-    return Promise.resolve(false);
-  }
+export const StudioSwal = Swal.mixin({
+  buttonsStyling: false,
+  reverseButtons: true,
+  focusCancel: true,
+  customClass: {
+    container: "sr-swal-container",
+    popup: "sr-swal-popup",
+    title: "sr-swal-title",
+    htmlContainer: "sr-swal-body",
+    actions: "sr-swal-actions",
+    confirmButton: "button button-green sr-swal-confirm",
+    cancelButton: "button button-quiet sr-swal-cancel",
+    denyButton: "button button-dark sr-swal-deny",
+  },
+});
 
-  attachDialogBackdropClose(dialog);
-  messageNode.textContent = message;
+export async function confirmAction(
+  message: string,
+  options: ConfirmOptions = {},
+): Promise<boolean> {
+  const {
+    title = "Confirmar acción",
+    confirmText = "Confirmar",
+    cancelText = "Cancelar",
+    icon = options.danger ? "warning" : "question",
+    danger = false,
+  } = options;
 
-  return new Promise((resolve) => {
-    const controller = new AbortController();
-    let settled = false;
-    const finish = (accepted: boolean) => {
-      if (settled) return;
-      settled = true;
-      controller.abort();
-      resolve(accepted);
-    };
-
-    dialog.addEventListener("close", () => finish(false), { signal: controller.signal });
-    acceptButton.addEventListener(
-      "click",
-      () => {
-        finish(true);
-        dialog.close();
-      },
-      { signal: controller.signal },
-    );
-    cancelButtons.forEach((button) => {
-      button.addEventListener("click", () => dialog.close(), { signal: controller.signal });
-    });
-
-    dialog.showModal();
+  const result = await StudioSwal.fire({
+    title,
+    text: message,
+    icon,
+    showCancelButton: true,
+    confirmButtonText: confirmText,
+    cancelButtonText: cancelText,
+    customClass: {
+      container: "sr-swal-container",
+      popup: "sr-swal-popup",
+      title: "sr-swal-title",
+      htmlContainer: "sr-swal-body",
+      actions: "sr-swal-actions",
+      confirmButton: danger ? "button button-danger sr-swal-confirm" : "button button-green sr-swal-confirm",
+      cancelButton: "button button-quiet sr-swal-cancel",
+    },
   });
+  return Boolean(result.isConfirmed);
 }

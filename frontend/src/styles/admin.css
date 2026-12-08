@@ -1288,23 +1288,6 @@
   border-radius: 999px;
 }
 
-.confirm-dialog {
-  inset: 0;
-  margin: auto;
-  width: min(440px, calc(100% - 28px));
-  padding: 22px 24px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-surface);
-  color: var(--ink-primary);
-  box-shadow: var(--shadow-dialog);
-}
-
-.confirm-dialog::backdrop {
-  background: rgba(13, 16, 14, 0.72);
-  backdrop-filter: blur(4px);
-}
-
 .order-data-heading {
   display: flex;
   align-items: flex-start;
