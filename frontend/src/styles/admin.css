@@ -609,7 +609,12 @@
 }
 
 .table-actions {
-  white-space: nowrap;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 136px;
+  white-space: normal;
 }
 
 .table-actions a,
@@ -1150,7 +1155,11 @@
 /* Responsive Admin */
 @media (max-width: 960px) {
   .admin-dashboard-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-box {
+    min-width: 0;
+    max-width: 100%;
   }
   .admin-dashboard-hero {
     align-items: flex-start;
@@ -2346,6 +2355,7 @@
 }
 
 .admin-modal {
+  margin: auto;
   width: min(460px, calc(100vw - 24px));
   padding: 0;
   border: 1px solid var(--border-strong);
