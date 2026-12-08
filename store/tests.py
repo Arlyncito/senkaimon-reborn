@@ -3711,6 +3711,81 @@ class StageNineCustomerDashboardTests(TestCase):
         self.assertEqual(reuse_res.status_code, 400)
         self.assertIn("utilizado", reuse_res.json()["error"].lower())
 
+        # Cancelling the order restores the coupon cleanly and reverses awarded points
+        change_order_status(order_id=order.pk, new_status=Order.Status.PAID, actor=self.admin)
+        profile.refresh_from_db()
+        self.assertEqual(profile.senkai_points, 38)  # 20 remaining + (9.00 * 2)
+        order.refresh_from_db()
+        self.assertTrue(order.points_awarded)
+
+        change_order_status(
+            order_id=order.pk,
+            new_status=Order.Status.CANCELLED,
+            actor=self.admin,
+            note="Cliente canceló",
+        )
+        profile.refresh_from_db()
+        coupon.refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(profile.senkai_points, 20)
+        self.assertFalse(order.points_awarded)
+        self.assertFalse(coupon.is_used)
+        self.assertIsNone(coupon.used_at)
+        self.assertIsNone(coupon.used_order)
+        self.assertTrue(
+            PointsTransaction.objects.filter(
+                user=self.user,
+                order=order,
+                kind=PointsTransaction.Kind.ADJUSTMENT,
+                points=-18,
+            ).exists()
+        )
+
+    def test_paid_transition_auto_deducts_stock_without_confirmed_first(self):
+        hw_dept = Department.objects.get(code=Department.COMPONENTS)
+        hw_cat = Category.objects.filter(department=hw_dept, active=True).first()
+        avail = AvailabilityStatus.objects.get(code="available")
+        gpu = Product.objects.create(
+            name="GPU Stock Auto",
+            department=hw_dept,
+            category=hw_cat,
+            price=Decimal("300.00"),
+            availability_status=avail,
+            inventory_mode=Product.InventoryMode.PHYSICAL,
+            stock_quantity=0,
+            active=True,
+        )
+        record_inventory_movement(
+            product_id=gpu.pk,
+            movement_type=InventoryMovement.MovementType.ENTRY,
+            quantity=3,
+            actor=self.admin,
+            reason="Carga inicial",
+        )
+        order_res = self.client.post(
+            reverse("store:create_order"),
+            data=json.dumps({
+                "customer": "Luis Pérez",
+                "contact_phone": "+58 412 555 9999",
+                "items": [{"id": gpu.pk, "quantity": 2, "data": {}}],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(order_res.status_code, 201)
+        order = Order.objects.get(reference=order_res.json()["reference"])
+        self.assertFalse(order.inventory_deducted)
+
+        change_order_status(order_id=order.pk, new_status=Order.Status.PAID, actor=self.admin)
+        change_order_status(order_id=order.pk, new_status=Order.Status.COMPLETED, actor=self.admin)
+        gpu.refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(gpu.stock_quantity, 1)
+        self.assertTrue(order.inventory_deducted)
+        self.assertEqual(
+            order.inventory_movements.filter(movement_type=InventoryMovement.MovementType.EXIT).count(),
+            1,
+        )
+
     def test_profile_settings_avatar_and_password_change(self):
         self.client.force_login(self.user)
         with TemporaryDirectory() as tmp_media:

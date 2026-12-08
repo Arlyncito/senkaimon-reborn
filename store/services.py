@@ -79,6 +79,14 @@ ORDER_TRANSITIONS = {
     Order.Status.CANCELLED: set(),
 }
 
+QUALIFIED_TIER_STATUSES = (
+    Order.Status.PAID,
+    Order.Status.CONFIRMED,
+    Order.Status.PREPARING,
+    Order.Status.IN_PROCESS,
+    Order.Status.COMPLETED,
+)
+
 
 def _lock_if_supported(queryset):
     if connection.features.has_select_for_update:
@@ -289,7 +297,7 @@ def change_order_status(*, order_id, new_status, actor, note=""):
         if new_status not in ORDER_TRANSITIONS.get(order.status, set()):
             raise ValidationError({"status": "Ese cambio de estado no está permitido."})
 
-        if new_status == Order.Status.CONFIRMED and not order.inventory_deducted:
+        if new_status in QUALIFIED_TIER_STATUSES and not order.inventory_deducted:
             quantities = defaultdict(int)
             products = {}
             for line in order.lines.select_related(
@@ -310,14 +318,14 @@ def change_order_status(*, order_id, new_status, actor, note=""):
                 ).get(pk=product_id)
                 if product.stock_quantity < quantity:
                     raise ValidationError({
-                        "status": f"No hay existencias suficientes de {product.name} para confirmar el pedido."
+                        "status": f"No hay existencias suficientes de {product.name} para procesar el pedido."
                     })
                 record_inventory_movement(
                     product_id=product.pk,
                     movement_type=InventoryMovement.MovementType.EXIT,
                     quantity=quantity,
                     actor=actor,
-                    reason=f"Descuento por confirmación del pedido {order.reference}.",
+                    reason=f"Descuento automático por pedido {order.reference} ({new_status}).",
                     order=order,
                 )
             order.inventory_deducted = True
@@ -333,6 +341,18 @@ def change_order_status(*, order_id, new_status, actor, note=""):
             note=note,
         )
         if new_status == Order.Status.CANCELLED:
+            now = timezone.now()
+            for coupon in _lock_if_supported(
+                RewardCoupon.objects.filter(used_order=order, is_used=True)
+            ):
+                if coupon.expires_at is None or coupon.expires_at > now:
+                    coupon.is_used = False
+                    coupon.used_at = None
+                    coupon.used_order = None
+                    coupon.save(update_fields=("is_used", "used_at", "used_order"))
+            if order.user_id and order.points_awarded:
+                reverse_order_senkai_points(order_id=order.pk)
+                order.points_awarded = False
             create_admin_notification(
                 event_key=f"order-cancelled:{order.pk}:{order.updated_at.isoformat()}",
                 category=AdminNotification.Category.ORDER,
@@ -568,14 +588,6 @@ def verify_review_purchase(*, review_id, order_id, moderator):
         )
         return review
 
-
-QUALIFIED_TIER_STATUSES = (
-    Order.Status.PAID,
-    Order.Status.CONFIRMED,
-    Order.Status.PREPARING,
-    Order.Status.IN_PROCESS,
-    Order.Status.COMPLETED,
-)
 
 DEFAULT_LOYALTY_TIERS = (
     {
@@ -909,6 +921,39 @@ def award_order_senkai_points(*, order_id):
         order.points_awarded = True
         order.save(update_fields=("points_awarded", "updated_at"))
         return base_points
+
+
+def reverse_order_senkai_points(*, order_id):
+    """Idempotently claw back Senkai Points awarded for an order upon cancellation."""
+    with transaction.atomic():
+        order = _lock_if_supported(Order.objects.all()).get(pk=order_id)
+        if not order.user_id or not order.points_awarded:
+            return 0
+        earned_total = (
+            PointsTransaction.objects.filter(
+                user=order.user,
+                order=order,
+                kind__in=(PointsTransaction.Kind.EARN_ORDER, PointsTransaction.Kind.EARN_BONUS),
+                points__gt=0,
+            ).aggregate(total=Sum("points")).get("total")
+            or 0
+        )
+        profile = _lock_if_supported(CustomerProfile.objects.all()).get(user=order.user)
+        deducted = min(int(profile.senkai_points), int(earned_total))
+        if deducted > 0:
+            profile.senkai_points -= deducted
+            profile.save(update_fields=("senkai_points", "updated_at"))
+            PointsTransaction.objects.create(
+                user=order.user,
+                order=order,
+                kind=PointsTransaction.Kind.ADJUSTMENT,
+                points=-deducted,
+                balance_after=profile.senkai_points,
+                description=f"Reverso por cancelación de {order.reference}",
+            )
+        order.points_awarded = False
+        order.save(update_fields=("points_awarded", "updated_at"))
+        return deducted
 
 
 def redeem_points_for_coupon(*, user, pack_key: str) -> RewardCoupon:
