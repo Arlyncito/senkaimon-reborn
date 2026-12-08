@@ -1,6 +1,7 @@
 import { $, $$, initDismissibleMessages, notify } from "../utils/dom";
 import { confirmAction } from "../utils/confirm";
 import { handleFocusTrap } from "../utils/dialog";
+import { initNotificationTray } from "../utils/notifications";
 
 function initAdminShell(): void {
   const menuToggle = $<HTMLButtonElement>("[data-admin-menu-toggle]");
@@ -122,6 +123,7 @@ function initAdminShell(): void {
 
 initAdminShell();
 initDismissibleMessages();
+initNotificationTray();
 
 // Dynamic formset rows (+ Agregar campo / + Agregar paquete) & options visibility
 const syncFieldOptionsVisibility = (row: Element) => {

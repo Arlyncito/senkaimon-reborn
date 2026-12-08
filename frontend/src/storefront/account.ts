@@ -1,6 +1,7 @@
 import { $, $$, notify } from "../utils/dom";
 import { handleFocusTrap } from "../utils/dialog";
 import { copyToClipboard } from "../utils/forms";
+import { initNotificationTray } from "../utils/notifications";
 
 interface SavedGameMeta {
   id: number;
@@ -13,6 +14,7 @@ interface SavedGameMeta {
 }
 
 export function initAccountExperience(): void {
+  initNotificationTray();
   const drawer = $<HTMLElement>("#account-drawer");
   const trigger = $<HTMLElement>("[data-account-drawer-trigger]");
   const scrim = $<HTMLElement>(".account-drawer-scrim");

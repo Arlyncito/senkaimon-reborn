@@ -52,6 +52,11 @@
           <span>Recompensas</span>
           {% if active_coupons_count %}<small class="perfil-nav-badge is-lime">{{ active_coupons_count }}</small>{% endif %}
         </a>
+        <a class="perfil-nav-item {% if active_nav == 'notifications' %}is-active{% endif %}" href="{% url 'store:profile_notifications' %}" {% if active_nav == 'notifications' %}aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+          <span>Notificaciones</span>
+          {% if unread_notifications_count %}<small class="perfil-nav-badge is-lime" data-perfil-unread-badge>{{ unread_notifications_count }}</small>{% endif %}
+        </a>
         <a class="perfil-nav-item {% if active_nav == 'settings' %}is-active{% endif %}" href="{% url 'store:profile_settings' %}" {% if active_nav == 'settings' %}aria-current="page"{% endif %}>
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
           <span>Ajustes</span>
@@ -74,6 +79,7 @@
         <a class="{% if active_nav == 'favorites' %}is-active{% endif %}" href="{% url 'store:profile_favorites' %}" {% if active_nav == 'favorites' %}aria-current="page"{% endif %}>Favoritos</a>
         <a class="{% if active_nav == 'accounts' %}is-active{% endif %}" href="{% url 'store:profile_game_accounts' %}" {% if active_nav == 'accounts' %}aria-current="page"{% endif %}>Mis IDs</a>
         <a class="{% if active_nav == 'rewards' %}is-active{% endif %}" href="{% url 'store:profile_rewards' %}" {% if active_nav == 'rewards' %}aria-current="page"{% endif %}>Recompensas</a>
+        <a class="{% if active_nav == 'notifications' %}is-active{% endif %}" href="{% url 'store:profile_notifications' %}" {% if active_nav == 'notifications' %}aria-current="page"{% endif %}>Alertas{% if unread_notifications_count %} ({{ unread_notifications_count }}){% endif %}</a>
         <a class="{% if active_nav == 'settings' %}is-active{% endif %}" href="{% url 'store:profile_settings' %}" {% if active_nav == 'settings' %}aria-current="page"{% endif %}>Ajustes</a>
       </nav>
 

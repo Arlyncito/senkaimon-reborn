@@ -345,10 +345,13 @@ def dashboard_period(request):
 
 
 def visible_admin_notifications(request):
-    if request.user.is_superuser:
+    user = getattr(request, "user", None)
+    if not user or not user.is_authenticated or not user.is_staff:
+        return AdminNotification.objects.none()
+    if user.is_superuser:
         return AdminNotification.objects.all()
     categories = []
-    roles = set(request.admin_role_keys)
+    roles = set(getattr(request, "admin_role_keys", None) or user_admin_roles(user))
     if "orders" in roles:
         categories.append(AdminNotification.Category.ORDER)
     if roles.intersection(("inventory", "orders")):

@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from .models import (
     AdminNotification,
+    CustomerNotification,
     CustomerProfile,
     InventoryMovement,
     LoyaltyTier,
@@ -112,6 +113,36 @@ def create_admin_notification(*, event_key, category, level, title, message, tar
         },
     )
     return notification
+
+
+def create_customer_notification(
+    *,
+    user,
+    event_key="",
+    category=CustomerNotification.Category.ORDER,
+    level=CustomerNotification.Level.INFO,
+    title,
+    message,
+    target_url="",
+):
+    if user is None or not getattr(user, "is_authenticated", True):
+        return None
+    payload = {
+        "category": category,
+        "level": level,
+        "title": str(title or "")[:120],
+        "message": str(message or "")[:240],
+        "target_url": str(target_url or "")[:240],
+    }
+    clean_key = str(event_key or "").strip()[:140]
+    if clean_key:
+        notification, _ = CustomerNotification.objects.get_or_create(
+            user=user,
+            event_key=clean_key,
+            defaults=payload,
+        )
+        return notification
+    return CustomerNotification.objects.create(user=user, event_key="", **payload)
 
 
 def record_inventory_movement(
@@ -333,7 +364,7 @@ def change_order_status(*, order_id, new_status, actor, note=""):
         previous_status = order.status
         order.status = new_status
         order.save(update_fields=("status", "inventory_deducted", "updated_at"))
-        OrderStatusHistory.objects.create(
+        history = OrderStatusHistory.objects.create(
             order=order,
             previous_status=previous_status,
             new_status=new_status,
@@ -342,6 +373,7 @@ def change_order_status(*, order_id, new_status, actor, note=""):
         )
         if new_status == Order.Status.CANCELLED:
             now = timezone.now()
+            restored_coupon = False
             for coupon in _lock_if_supported(
                 RewardCoupon.objects.filter(used_order=order, is_used=True)
             ):
@@ -350,6 +382,7 @@ def change_order_status(*, order_id, new_status, actor, note=""):
                     coupon.used_at = None
                     coupon.used_order = None
                     coupon.save(update_fields=("is_used", "used_at", "used_order"))
+                    restored_coupon = True
             if order.user_id and order.points_awarded:
                 reverse_order_senkai_points(order_id=order.pk)
                 order.points_awarded = False
@@ -360,6 +393,36 @@ def change_order_status(*, order_id, new_status, actor, note=""):
                 title="Pedido cancelado",
                 message=f"El pedido {order.reference} fue cancelado.",
                 target_url=f"/admin/pedidos/{order.pk}/",
+            )
+            if order.user_id:
+                cancel_msg = (
+                    f"Tu pedido {order.reference} fue cancelado y tu cupón vigente fue restaurado."
+                    if restored_coupon
+                    else f"Tu pedido {order.reference} fue cancelado."
+                )
+                create_customer_notification(
+                    user=order.user,
+                    event_key=f"order-status:{order.pk}:{new_status}:{history.pk}",
+                    category=CustomerNotification.Category.ORDER,
+                    level=CustomerNotification.Level.WARNING,
+                    title=f"Pedido {order.reference} cancelado",
+                    message=cancel_msg,
+                    target_url="/perfil/ordenes/",
+                )
+        elif order.user_id:
+            status_level = (
+                CustomerNotification.Level.SUCCESS
+                if new_status in (Order.Status.PAID, Order.Status.COMPLETED)
+                else CustomerNotification.Level.INFO
+            )
+            create_customer_notification(
+                user=order.user,
+                event_key=f"order-status:{order.pk}:{new_status}:{history.pk}",
+                category=CustomerNotification.Category.ORDER,
+                level=status_level,
+                title=f"Pedido {order.reference}: {order.get_status_display()}",
+                message=f"Tu pedido {order.reference} pasó a estado {order.get_status_display()}.",
+                target_url="/perfil/ordenes/",
             )
         if order.user_id and (
             new_status in QUALIFIED_TIER_STATUSES or previous_status in QUALIFIED_TIER_STATUSES
@@ -468,7 +531,17 @@ def fulfill_topup_order(*, order_id, actor=None, force_retry=False):
             note=f"Despacho automático de recarga: {order.get_fulfillment_status_display()}"
             + (f" (TX: {order.provider_tx_id})" if order.provider_tx_id else ""),
         )
-        if order.fulfillment_status == Order.FulfillmentStatus.FAILED:
+        if order.fulfillment_status == Order.FulfillmentStatus.DELIVERED and order.user_id:
+            create_customer_notification(
+                user=order.user,
+                event_key=f"topup-delivered:{order.pk}:{len(logs)}",
+                category=CustomerNotification.Category.TOPUP,
+                level=CustomerNotification.Level.SUCCESS,
+                title=f"Recarga entregada ({order.reference})",
+                message=f"Tu recarga del pedido {order.reference} se acreditó correctamente.",
+                target_url="/perfil/ordenes/",
+            )
+        elif order.fulfillment_status == Order.FulfillmentStatus.FAILED:
             create_admin_notification(
                 event_key=f"topup-failed:{order.pk}:{len(logs)}",
                 category=AdminNotification.Category.ORDER,
@@ -477,6 +550,16 @@ def fulfill_topup_order(*, order_id, actor=None, force_retry=False):
                 message=f"La recarga del pedido {order.reference} quedó en FAILED y requiere reintento.",
                 target_url=f"/admin/pedidos/{order.pk}/",
             )
+            if order.user_id:
+                create_customer_notification(
+                    user=order.user,
+                    event_key=f"topup-failed:{order.pk}:{len(logs)}",
+                    category=CustomerNotification.Category.TOPUP,
+                    level=CustomerNotification.Level.WARNING,
+                    title=f"Recarga en verificación ({order.reference})",
+                    message=f"El despacho de tu recarga {order.reference} requiere revisión manual; te avisaremos pronto.",
+                    target_url="/perfil/ordenes/",
+                )
         return order
 
 
@@ -920,6 +1003,15 @@ def award_order_senkai_points(*, order_id):
         profile.save(update_fields=("senkai_points", "updated_at"))
         order.points_awarded = True
         order.save(update_fields=("points_awarded", "updated_at"))
+        create_customer_notification(
+            user=order.user,
+            event_key=f"points-award:{order.pk}",
+            category=CustomerNotification.Category.REWARDS,
+            level=CustomerNotification.Level.SUCCESS,
+            title=f"+{base_points} Senkai Points acreditados",
+            message=f"Sumaste {base_points} PTS por tu pedido {order.reference}. Saldo: {profile.senkai_points} PTS.",
+            target_url="/perfil/recompensas/",
+        )
         return base_points
 
 
@@ -943,13 +1035,22 @@ def reverse_order_senkai_points(*, order_id):
         if deducted > 0:
             profile.senkai_points -= deducted
             profile.save(update_fields=("senkai_points", "updated_at"))
-            PointsTransaction.objects.create(
+            tx = PointsTransaction.objects.create(
                 user=order.user,
                 order=order,
                 kind=PointsTransaction.Kind.ADJUSTMENT,
                 points=-deducted,
                 balance_after=profile.senkai_points,
                 description=f"Reverso por cancelación de {order.reference}",
+            )
+            create_customer_notification(
+                user=order.user,
+                event_key=f"points-reverse:{order.pk}:{tx.pk}",
+                category=CustomerNotification.Category.REWARDS,
+                level=CustomerNotification.Level.WARNING,
+                title=f"-{deducted} Senkai Points revertidos",
+                message=f"Se revirtieron {deducted} PTS tras cancelar {order.reference}.",
+                target_url="/perfil/recompensas/",
             )
         order.points_awarded = False
         order.save(update_fields=("points_awarded", "updated_at"))
@@ -984,6 +1085,15 @@ def redeem_points_for_coupon(*, user, pack_key: str) -> RewardCoupon:
             points=-cost,
             balance_after=profile.senkai_points,
             description=f"Canje de cupón {coupon.code} (-${coupon.discount_amount})",
+        )
+        create_customer_notification(
+            user=user,
+            event_key=f"coupon-redeem:{coupon.pk}",
+            category=CustomerNotification.Category.REWARDS,
+            level=CustomerNotification.Level.SUCCESS,
+            title=f"Cupón {coupon.code} generado",
+            message=f"Canjeaste {cost} PTS por un cupón de ${coupon.discount_amount} OFF.",
+            target_url="/perfil/recompensas/",
         )
         return coupon
 

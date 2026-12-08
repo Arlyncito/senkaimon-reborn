@@ -1,0 +1,87 @@
+{% extends "store/perfil/base_perfil.html" %}
+{% block title %}Notificaciones · Senkaimon Reborn{% endblock %}
+
+{% block perfil_content %}
+<div class="perfil-panel">
+  <div class="perfil-panel-head perfil-notif-head">
+    <div>
+      <span class="perfil-kicker">CENTRO DE ALERTAS</span>
+      <h1>Mis Notificaciones</h1>
+      <p>Actualizaciones en tiempo real sobre tus pedidos, recargas automáticas y Senkai Points.</p>
+    </div>
+    {% if unread_notifications_count %}
+    <form method="post" action="{% url 'store:profile_notifications' %}">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="mark_all">
+      <input type="hidden" name="estado" value="{{ status_filter }}">
+      <input type="hidden" name="categoria" value="{{ category_filter }}">
+      <button type="submit" class="btn-outline">Marcar todas como leídas</button>
+    </form>
+    {% endif %}
+  </div>
+
+  <div class="perfil-filter-bar" aria-label="Filtrar notificaciones">
+    <div class="perfil-chip-group">
+      <a class="perfil-chip {% if status_filter == 'all' %}is-active{% endif %}" href="?estado=all{% if category_filter %}&amp;categoria={{ category_filter }}{% endif %}">Todas</a>
+      <a class="perfil-chip {% if status_filter == 'unread' %}is-active{% endif %}" href="?estado=unread{% if category_filter %}&amp;categoria={{ category_filter }}{% endif %}">No leídas ({{ unread_notifications_count }})</a>
+    </div>
+    <div class="perfil-chip-group">
+      <a class="perfil-chip {% if not category_filter %}is-active{% endif %}" href="?estado={{ status_filter }}">Todas las categorías</a>
+      {% for cat_value, cat_label in category_choices %}
+      <a class="perfil-chip {% if category_filter == cat_value %}is-active{% endif %}" href="?estado={{ status_filter }}&amp;categoria={{ cat_value }}">{{ cat_label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if notifications %}
+  <div class="perfil-notif-list">
+    {% for item in notifications %}
+    <article class="perfil-notif-card perfil-notif-card--{{ item.level }} {% if not item.is_read %}is-unread{% endif %}">
+      <div class="perfil-notif-main">
+        <div class="perfil-notif-meta">
+          <span class="perfil-notif-cat">{{ item.get_category_display }}</span>
+          <span class="perfil-notif-date">{{ item.created_at|date:"d/m/Y H:i" }}</span>
+          {% if not item.is_read %}<span class="perfil-notif-new">NUEVA</span>{% endif %}
+        </div>
+        <h2>{{ item.title }}</h2>
+        <p>{{ item.message }}</p>
+      </div>
+      <div class="perfil-notif-actions">
+        {% if item.target_url %}
+        <a class="btn-outline btn-sm" href="{{ item.target_url }}">Ver detalle</a>
+        {% endif %}
+        {% if not item.is_read %}
+        <form method="post" action="{% url 'store:profile_notifications' %}">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="mark_one">
+          <input type="hidden" name="notification_id" value="{{ item.pk }}">
+          <input type="hidden" name="estado" value="{{ status_filter }}">
+          <input type="hidden" name="categoria" value="{{ category_filter }}">
+          <input type="hidden" name="page" value="{{ page_obj.number }}">
+          <button type="submit" class="btn-primary btn-sm">Marcar leída</button>
+        </form>
+        {% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+
+  {% if page_obj.has_other_pages %}
+  <nav class="perfil-pagination" aria-label="Paginación de notificaciones">
+    {% if page_obj.has_previous %}
+    <a class="btn-outline btn-sm" href="?estado={{ status_filter }}{% if category_filter %}&amp;categoria={{ category_filter }}{% endif %}&amp;page={{ page_obj.previous_page_number }}">Anterior</a>
+    {% endif %}
+    <span class="perfil-page-info">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}
+    <a class="btn-outline btn-sm" href="?estado={{ status_filter }}{% if category_filter %}&amp;categoria={{ category_filter }}{% endif %}&amp;page={{ page_obj.next_page_number }}">Siguiente</a>
+    {% endif %}
+  </nav>
+  {% endif %}
+  {% else %}
+  <div class="perfil-empty-box">
+    <p>No tienes notificaciones {% if status_filter == 'unread' %}pendientes por leer {% endif %}en esta vista.</p>
+    <a class="btn-outline" href="{% url 'store:home' %}#catalogo">Explorar catálogo</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

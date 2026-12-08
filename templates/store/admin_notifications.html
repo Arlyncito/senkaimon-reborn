@@ -1,20 +1,78 @@
 {% extends "store/admin_base.html" %}
 {% block title %}Notificaciones · SENKAIMON{% endblock %}
 {% block admin_content %}
-<div class="admin-welcome"><div><span class="eyebrow">AVISOS DEL SISTEMA</span><h1>Notificaciones</h1><p>Eventos importantes de pedidos, inventario y opiniones según tus permisos.</p></div>
-  {% if unread_count %}<form method="post" action="{% url 'store_admin:notifications_read_all' %}">{% csrf_token %}<button class="button button-quiet">Marcar todas como leídas</button></form>{% endif %}
+<div class="admin-welcome">
+  <div>
+    <span class="eyebrow">AVISOS DEL SISTEMA</span>
+    <h1>Notificaciones</h1>
+    <p>Eventos importantes de pedidos, inventario y opiniones según tus permisos.</p>
+  </div>
+  {% if unread_count %}
+  <form method="post" action="{% url 'store_admin:notifications_read_all' %}">
+    {% csrf_token %}
+    <input type="hidden" name="estado" value="{{ status_filter }}">
+    <input type="hidden" name="categoria" value="{{ category_filter }}">
+    <button class="button button-quiet">Marcar todas como leídas</button>
+  </form>
+  {% endif %}
 </div>
-<div class="admin-report-meta"><span>{{ unread_count }} sin leer</span><span>Las lecturas son personales para tu cuenta.</span></div>
+
+<div class="admin-report-meta">
+  <span>{{ unread_count }} sin leer</span>
+  <span>{{ filtered_count }} en esta vista</span>
+  <span>Las lecturas son personales para tu cuenta.</span>
+</div>
+
+<div class="admin-notif-filters" aria-label="Filtrar notificaciones">
+  <div class="admin-chip-row">
+    <a class="admin-chip {% if status_filter == 'all' %}is-active{% endif %}" href="?estado=all{% if category_filter %}&amp;categoria={{ category_filter }}{% endif %}">Todas</a>
+    <a class="admin-chip {% if status_filter == 'unread' %}is-active{% endif %}" href="?estado=unread{% if category_filter %}&amp;categoria={{ category_filter }}{% endif %}">No leídas ({{ unread_count }})</a>
+  </div>
+  <div class="admin-chip-row">
+    <a class="admin-chip {% if not category_filter %}is-active{% endif %}" href="?estado={{ status_filter }}">Todas las categorías</a>
+    {% for cat_value, cat_label in category_choices %}
+    <a class="admin-chip {% if category_filter == cat_value %}is-active{% endif %}" href="?estado={{ status_filter }}&amp;categoria={{ cat_value }}">{{ cat_label }}</a>
+    {% endfor %}
+  </div>
+</div>
+
 <div class="admin-notification-list">
 {% for notification in notifications %}
   <article class="admin-notification-card {% if not notification.is_read %}is-unread{% endif %}">
-    <div><h2>{{ notification.title }}</h2><p>{{ notification.message }}</p><small>{{ notification.get_category_display }} · {{ notification.created_at|date:"d/m/Y H:i" }}{% if notification.level == "warning" %} · Atención{% endif %}</small></div>
+    <div>
+      <h2>{{ notification.title }}</h2>
+      <p>{{ notification.message }}</p>
+      <small>{{ notification.get_category_display }} · {{ notification.created_at|date:"d/m/Y H:i" }}{% if notification.level == "warning" %} · Atención{% endif %}</small>
+    </div>
     <div class="admin-notification-actions">
       {% if notification.admin_target_url %}<a href="{{ notification.admin_target_url }}">Abrir →</a>{% endif %}
-      {% if not notification.is_read %}<form method="post" action="{% url 'store_admin:notification_read' notification.pk %}">{% csrf_token %}<button>Marcar leída</button></form>{% else %}<span>Leída</span>{% endif %}
+      {% if not notification.is_read %}
+      <form method="post" action="{% url 'store_admin:notification_read' notification.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="estado" value="{{ status_filter }}">
+        <input type="hidden" name="categoria" value="{{ category_filter }}">
+        <input type="hidden" name="page" value="{{ page_obj.number }}">
+        <button>Marcar leída</button>
+      </form>
+      {% else %}
+      <span>Leída</span>
+      {% endif %}
     </div>
   </article>
-{% empty %}<div class="admin-empty-state">No tienes notificaciones en este momento.</div>{% endfor %}
+{% empty %}
+  <div class="admin-empty-state">No hay notificaciones para los filtros seleccionados.</div>
+{% endfor %}
 </div>
-{% if page_obj.paginator.num_pages > 1 %}<nav class="catalog-pagination">{% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">← Anterior</a>{% endif %}<span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">Siguiente →</a>{% endif %}</nav>{% endif %}
+
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="catalog-pagination">
+  {% if page_obj.has_previous %}
+  <a href="?estado={{ status_filter }}{% if category_filter %}&amp;categoria={{ category_filter }}{% endif %}&amp;page={{ page_obj.previous_page_number }}">← Anterior</a>
+  {% endif %}
+  <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}
+  <a href="?estado={{ status_filter }}{% if category_filter %}&amp;categoria={{ category_filter }}{% endif %}&amp;page={{ page_obj.next_page_number }}">Siguiente →</a>
+  {% endif %}
+</nav>
+{% endif %}
 {% endblock %}

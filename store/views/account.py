@@ -15,7 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import ensure_csrf_cookie
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from ..forms import (
     CustomerLoginForm,
@@ -24,6 +24,7 @@ from ..forms import (
     SavedGameAccountForm,
 )
 from ..models import (
+    CustomerNotification,
     LoyaltyTier,
     Order,
     PointsTransaction,
@@ -231,6 +232,9 @@ def _base_perfil_context(request, profile, active_nav):
         int(pk) for pk in (profile.favorite_product_ids or [])
         if isinstance(pk, int) and pk > 0
     ][:100]
+    unread_notifications_count = CustomerNotification.objects.filter(
+        user=request.user, is_read=False
+    ).count()
     return {
         "profile": profile,
         "active_nav": active_nav,
@@ -239,6 +243,7 @@ def _base_perfil_context(request, profile, active_nav):
         "saved_accounts_count": saved_accounts_count,
         "active_coupons_count": active_coupons_count,
         "favorites_count": len(favorite_ids),
+        "unread_notifications_count": unread_notifications_count,
         "config": StoreSettings.current(),
         "departments": department_options(),
         **tier_info,
@@ -617,3 +622,118 @@ def customer_favorites_sync(request):
     profile.favorite_product_ids = ordered_valid
     profile.save(update_fields=("favorite_product_ids", "updated_at"))
     return JsonResponse({"authenticated": True, "favorites": ordered_valid})
+
+
+def _serialize_customer_notification(notification):
+    return {
+        "id": notification.pk,
+        "category": notification.category,
+        "category_label": notification.get_category_display(),
+        "level": notification.level,
+        "title": notification.title,
+        "message": notification.message,
+        "target_url": notification.target_url or reverse("store:profile_notifications"),
+        "is_read": bool(notification.is_read),
+        "created_at": timezone.localtime(notification.created_at).strftime("%d/%m/%Y %H:%M"),
+    }
+
+
+@login_required(login_url="store:login")
+@ensure_csrf_cookie
+def profile_notifications(request):
+    profile = get_or_create_customer_profile(request.user)
+    if request.method == "POST":
+        action = (request.POST.get("action") or "").strip()
+        if action == "mark_all":
+            CustomerNotification.objects.filter(user=request.user, is_read=False).update(
+                is_read=True, read_at=timezone.now()
+            )
+            messages.success(request, "Todas las notificaciones fueron marcadas como leídas.")
+        elif action == "mark_one":
+            notif_id = request.POST.get("notification_id")
+            if not notif_id or not str(notif_id).isdigit():
+                messages.error(request, "Notificación inválida.")
+            else:
+                notif = get_object_or_404(
+                    CustomerNotification, pk=int(notif_id), user=request.user
+                )
+                if not notif.is_read:
+                    notif.is_read = True
+                    notif.read_at = timezone.now()
+                    notif.save(update_fields=("is_read", "read_at"))
+                messages.success(request, "Notificación marcada como leída.")
+        params = []
+        for key in ("estado", "categoria", "page"):
+            val = (request.POST.get(key) or request.GET.get(key) or "").strip()
+            if val:
+                params.append(f"{quote(key)}={quote(val)}")
+        target = reverse("store:profile_notifications")
+        if params:
+            target = f"{target}?{'&'.join(params)}"
+        return redirect(target)
+
+    context = _base_perfil_context(request, profile, "notifications")
+    status_filter = (request.GET.get("estado") or "all").strip().lower()
+    if status_filter not in ("all", "unread"):
+        status_filter = "all"
+    category_filter = (request.GET.get("categoria") or "").strip().lower()
+    if category_filter not in CustomerNotification.Category.values:
+        category_filter = ""
+
+    qs = CustomerNotification.objects.filter(user=request.user)
+    if status_filter == "unread":
+        qs = qs.filter(is_read=False)
+    if category_filter:
+        qs = qs.filter(category=category_filter)
+
+    page_obj = Paginator(qs, 15).get_page(request.GET.get("page"))
+    context.update({
+        "notifications": page_obj.object_list,
+        "page_obj": page_obj,
+        "status_filter": status_filter,
+        "category_filter": category_filter,
+        "category_choices": CustomerNotification.Category.choices,
+    })
+    return render(request, "store/perfil/notifications.html", context)
+
+
+@require_GET
+def customer_notifications_api(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Inicia sesión para ver tus notificaciones."}, status=401)
+    qs = CustomerNotification.objects.filter(user=request.user)
+    unread_count = qs.filter(is_read=False).count()
+    items = [_serialize_customer_notification(item) for item in qs[:8]]
+    return JsonResponse({
+        "unread_count": unread_count,
+        "notifications": items,
+    })
+
+
+@require_POST
+def customer_notifications_mark_read(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Inicia sesión para actualizar notificaciones."}, status=401)
+    try:
+        payload = json.loads(request.body or "{}")
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({"error": "Solicitud inválida."}, status=400)
+
+    if payload.get("all") is True:
+        CustomerNotification.objects.filter(user=request.user, is_read=False).update(
+            is_read=True, read_at=timezone.now()
+        )
+    else:
+        raw_id = payload.get("notification_id")
+        if isinstance(raw_id, bool) or not str(raw_id or "").isdigit():
+            return JsonResponse({"error": "Identificador de notificación inválido."}, status=400)
+        notif = CustomerNotification.objects.filter(pk=int(raw_id), user=request.user).first()
+        if notif is None:
+            return JsonResponse({"error": "Notificación no encontrada."}, status=404)
+        if not notif.is_read:
+            notif.is_read = True
+            notif.read_at = timezone.now()
+            notif.save(update_fields=("is_read", "read_at"))
+
+    unread_count = CustomerNotification.objects.filter(user=request.user, is_read=False).count()
+    return JsonResponse({"ok": True, "unread_count": unread_count})

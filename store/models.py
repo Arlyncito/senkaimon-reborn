@@ -1116,6 +1116,59 @@ class AdminNotificationRead(models.Model):
         verbose_name_plural = "lecturas de notificaciones"
 
 
+class CustomerNotification(models.Model):
+    class Category(models.TextChoices):
+        ORDER = "order", "Pedido"
+        TOPUP = "topup", "Recarga"
+        REWARDS = "rewards", "Senkai Points"
+        ACCOUNT = "account", "Cuenta"
+
+    class Level(models.TextChoices):
+        INFO = "info", "Información"
+        SUCCESS = "success", "Éxito"
+        WARNING = "warning", "Atención"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="customer_notifications",
+    )
+    event_key = models.CharField("clave de evento", max_length=140, blank=True)
+    category = models.CharField(
+        "categoría", max_length=24, choices=Category.choices, default=Category.ORDER
+    )
+    level = models.CharField(
+        "nivel", max_length=16, choices=Level.choices, default=Level.INFO
+    )
+    title = models.CharField("título", max_length=120)
+    message = models.CharField("mensaje", max_length=240)
+    target_url = models.CharField("enlace", max_length=240, blank=True)
+    is_read = models.BooleanField("leída", default=False)
+    read_at = models.DateTimeField("leída el", null=True, blank=True)
+    created_at = models.DateTimeField("fecha", auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        indexes = [
+            models.Index(
+                fields=("user", "is_read", "-created_at"),
+                name="idx_cust_notif_user_read",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "event_key"),
+                condition=models.Q(event_key__gt=""),
+                name="uniq_cust_notif_user_event",
+            ),
+        ]
+        verbose_name = "notificación de cliente"
+        verbose_name_plural = "notificaciones de clientes"
+
+    def __str__(self):
+        return f"{self.user_id}: {self.title}"
+
+
 class LoyaltyTier(models.Model):
     class BadgeTheme(models.TextChoices):
         BRONZE = "bronze", "Bronce"

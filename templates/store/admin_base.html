@@ -93,6 +93,7 @@
       <a href="{% url 'store_admin:notifications' %}" {% if request.resolver_match.url_name == "notifications" %}aria-current="page"{% endif %}>
         <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
         <span>Notificaciones</span>
+        <b class="admin-nav-badge" data-notif-extra-badge {% if not admin_unread_notifications_count %}hidden{% endif %}>{{ admin_unread_notifications_count }}</b>
       </a>
       {% if request.user.is_superuser %}
         <a href="{% url 'store_admin:roles' %}" {% if request.resolver_match.url_name == "roles" %}aria-current="page"{% endif %}>
@@ -136,6 +137,52 @@
             <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           </button>
         </form>
+        <div
+          class="admin-notif-wrap"
+          data-notif-wrap
+          data-notif-mark-all-url="{% url 'store_admin:notifications_read_all' %}"
+        >
+          <button
+            type="button"
+            class="admin-notif-trigger"
+            data-notif-toggle
+            aria-expanded="false"
+            aria-controls="admin-notif-tray"
+            aria-label="Notificaciones del panel"
+          >
+            <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            <span class="admin-notif-badge" data-notif-badge {% if not admin_unread_notifications_count %}hidden{% endif %}>{{ admin_unread_notifications_count }}</span>
+          </button>
+          <div class="admin-notif-tray" id="admin-notif-tray" data-notif-tray hidden role="region" aria-label="Notificaciones recientes">
+            <div class="admin-notif-tray-head">
+              <strong>Notificaciones</strong>
+              <button type="button" class="admin-notif-mark-all" data-notif-mark-all {% if not admin_unread_notifications_count %}hidden{% endif %}>Marcar todas</button>
+            </div>
+            <div class="admin-notif-tray-list" data-notif-list>
+              {% for notification in admin_recent_notifications %}
+              <a
+                class="admin-notif-item {% if not notification.is_read %}is-unread{% endif %}"
+                href="{{ notification.admin_target_url|default:'/admin/notificaciones/' }}"
+                data-notif-item="{{ notification.pk }}"
+                data-notif-read-url="{% url 'store_admin:notification_read' notification.pk %}"
+                data-notif-unread="{% if not notification.is_read %}1{% else %}0{% endif %}"
+              >
+                <div class="admin-notif-item-top">
+                  <span>{{ notification.get_category_display }}</span>
+                  <time>{{ notification.created_at|date:"d/m H:i" }}</time>
+                </div>
+                <b>{{ notification.title }}</b>
+                <small>{{ notification.message }}</small>
+              </a>
+              {% empty %}
+              <p class="admin-notif-empty">Todo al día. Sin avisos recientes.</p>
+              {% endfor %}
+            </div>
+            <div class="admin-notif-tray-foot">
+              <a href="{% url 'store_admin:notifications' %}">Abrir bandeja completa →</a>
+            </div>
+          </div>
+        </div>
         <div class="admin-user">
           <span>{{ request.user.get_username }}</span>
           <form method="post" action="{% url 'admin:logout' %}">{% csrf_token %}<button type="submit">Salir</button></form>

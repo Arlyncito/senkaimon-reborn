@@ -30,6 +30,7 @@ from .models import (
     AvailabilityStatus,
     Category,
     CategorySpecification,
+    CustomerNotification,
     CustomerProfile,
     Department,
     InventoryMovement,
@@ -56,6 +57,7 @@ from .services import (
     change_order_status,
     record_inventory_movement,
     record_order_return,
+    redeem_points_for_coupon,
 )
 
 
@@ -3918,6 +3920,329 @@ class StageTenAdminCatalogUXTests(TestCase):
         self.assertIn("−25%", body)
         self.assertLess(body.index("Beta RAM"), body.index("Alpha GPU"))
         self.assertTrue(p1.pk != p2.pk)
+
+
+class Phase4NotificationsTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.customer = User.objects.create_user(
+            username="notif_client",
+            email="notif_client@example.com",
+            password="StrongPassword123!",
+        )
+        self.other_customer = User.objects.create_user(
+            username="notif_other",
+            email="notif_other@example.com",
+            password="StrongPassword123!",
+        )
+        self.admin = User.objects.create_superuser(
+            username="notif_admin",
+            email="notif_admin@example.com",
+            password="StrongPassword123!",
+        )
+        self.dept = Department.objects.get(code=Department.COMPONENTS)
+        self.cat = Category.objects.get(name="Procesadores", department=self.dept)
+        self.cond = ProductCondition.objects.get(code="new")
+        self.avail = AvailabilityStatus.objects.get(code="available")
+        self.product = Product.objects.create(
+            sku="NOTIF-CPU-01",
+            name="Ryzen Test Notif",
+            department=self.dept,
+            category=self.cat,
+            condition_status=self.cond,
+            availability_status=self.avail,
+            price=Decimal("100.00"),
+            inventory_mode=Product.InventoryMode.PHYSICAL,
+            stock_quantity=5,
+            active=True,
+        )
+
+    def _create_customer_order(self, user=None, ref="SK-NOTIF-1"):
+        user = user or self.customer
+        order = Order.objects.create(
+            reference=ref,
+            user=user,
+            customer="Cliente Prueba",
+            contact_email=user.email,
+            contact_phone="04141234567",
+            shipping_carrier=Order.ShippingCarrier.ZOOM,
+            shipping_agency="ZOOM Centro",
+            subtotal=Decimal("100.00"),
+            total=Decimal("100.00"),
+            status=Order.Status.PENDING_CONTACT,
+        )
+        OrderLineItem.objects.create(
+            order=order,
+            product=self.product,
+            product_name=self.product.name,
+            sku=self.product.sku,
+            unit_price=Decimal("100.00"),
+            quantity=1,
+            subtotal=Decimal("100.00"),
+        )
+        return order
+
+    def test_customer_notifications_created_on_status_points_coupon_and_cancel(self):
+        order = self._create_customer_order()
+        change_order_status(order_id=order.pk, new_status=Order.Status.PAID, actor=self.admin)
+
+        notifs = CustomerNotification.objects.filter(user=self.customer)
+        self.assertTrue(
+            notifs.filter(category=CustomerNotification.Category.ORDER, title__icontains="Pagado").exists()
+        )
+        self.assertTrue(
+            notifs.filter(category=CustomerNotification.Category.REWARDS, title__icontains="+200 Senkai Points").exists()
+        )
+
+        # Redeem points (balance 200 -> 100 cost for pack-100)
+        coupon = redeem_points_for_coupon(user=self.customer, pack_key="pack-100")
+        self.assertTrue(
+            notifs.filter(
+                category=CustomerNotification.Category.REWARDS,
+                title__icontains=coupon.code,
+            ).exists()
+        )
+
+        # Cancel order triggers warning + points reversal notification
+        change_order_status(order_id=order.pk, new_status=Order.Status.CANCELLED, actor=self.admin)
+        self.assertTrue(
+            notifs.filter(
+                category=CustomerNotification.Category.ORDER,
+                level=CustomerNotification.Level.WARNING,
+                title__icontains="cancelado",
+            ).exists()
+        )
+        self.assertTrue(
+            notifs.filter(
+                category=CustomerNotification.Category.REWARDS,
+                level=CustomerNotification.Level.WARNING,
+                title__icontains="revertidos",
+            ).exists()
+        )
+
+    def test_customer_notifications_api_view_and_idor_protection(self):
+        # Anonymous requests blocked with 401
+        self.assertEqual(
+            self.client.get(reverse("store:customer_notifications_api")).status_code, 401
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("store:customer_notifications_mark_read"),
+                data=json.dumps({"all": True}),
+                content_type="application/json",
+            ).status_code,
+            401,
+        )
+
+        n1 = CustomerNotification.objects.create(
+            user=self.customer,
+            event_key="test-n1",
+            category=CustomerNotification.Category.ORDER,
+            level=CustomerNotification.Level.INFO,
+            title="Pedido confirmado",
+            message="Tu pedido fue confirmado.",
+            target_url="/perfil/ordenes/",
+        )
+        n2 = CustomerNotification.objects.create(
+            user=self.customer,
+            event_key="test-n2",
+            category=CustomerNotification.Category.REWARDS,
+            level=CustomerNotification.Level.SUCCESS,
+            title="Cupón generado",
+            message="Cupón listo.",
+            target_url="/perfil/recompensas/",
+        )
+
+        # IDOR: other user cannot mark customer's notification read
+        self.client.force_login(self.other_customer)
+        idor_res = self.client.post(
+            reverse("store:customer_notifications_mark_read"),
+            data=json.dumps({"notification_id": n1.pk}),
+            content_type="application/json",
+        )
+        self.assertEqual(idor_res.status_code, 404)
+        n1.refresh_from_db()
+        self.assertFalse(n1.is_read)
+
+        # Owner sees bell + unread count in storefront and API
+        self.client.force_login(self.customer)
+        home_res = self.client.get(reverse("store:home"))
+        self.assertContains(home_res, "data-notif-toggle")
+        self.assertContains(home_res, "data-notif-badge")
+
+        api_res = self.client.get(reverse("store:customer_notifications_api"))
+        self.assertEqual(api_res.status_code, 200)
+        api_payload = api_res.json()
+        self.assertEqual(api_payload["unread_count"], 2)
+        self.assertEqual(len(api_payload["notifications"]), 2)
+
+        # Mark one read via JSON API
+        mark_one = self.client.post(
+            reverse("store:customer_notifications_mark_read"),
+            data=json.dumps({"notification_id": n1.pk}),
+            content_type="application/json",
+        )
+        self.assertEqual(mark_one.status_code, 200)
+        self.assertEqual(mark_one.json()["unread_count"], 1)
+
+        # Filtered /perfil/notificaciones/ and mark_all redirect preserving filters
+        page_res = self.client.get(
+            f"{reverse('store:profile_notifications')}?estado=unread&categoria=rewards"
+        )
+        self.assertEqual(page_res.status_code, 200)
+        self.assertEqual(list(page_res.context["notifications"]), [n2])
+
+        mark_all = self.client.post(
+            reverse("store:profile_notifications"),
+            {"action": "mark_all", "estado": "unread", "categoria": "rewards"},
+        )
+        self.assertRedirects(
+            mark_all,
+            f"{reverse('store:profile_notifications')}?estado=unread&categoria=rewards",
+        )
+        self.assertEqual(
+            CustomerNotification.objects.filter(user=self.customer, is_read=False).count(),
+            0,
+        )
+
+    def test_topup_delivery_and_failure_create_customer_notifications(self):
+        digital_dept = Department.objects.get(code=Department.DIGITAL)
+        digital_cat = Category.objects.filter(department=digital_dept).first()
+        topup_product = Product.objects.create(
+            sku="TOPUP-NOTIF-1",
+            name="100 Diamantes",
+            department=digital_dept,
+            category=digital_cat,
+            condition_status=self.cond,
+            availability_status=self.avail,
+            price=Decimal("5.00"),
+            inventory_mode=Product.InventoryMode.NONE,
+            active=True,
+        )
+        game = RechargeGame.objects.create(name="Free Fire Test Notif", active=True)
+        RechargePackage.objects.create(
+            game=game,
+            product=topup_product,
+            amount="100 Diamantes",
+            provider_code="mock",
+            provider_sku="FF-100",
+            active=True,
+        )
+        ok_order = Order.objects.create(
+            reference="SK-TOPUP-OK",
+            user=self.customer,
+            customer="Cliente Recarga",
+            contact_email=self.customer.email,
+            contact_phone="04141234567",
+            player_user_id="123456789",
+            subtotal=Decimal("5.00"),
+            total=Decimal("5.00"),
+            status=Order.Status.PENDING_CONTACT,
+        )
+        OrderLineItem.objects.create(
+            order=ok_order,
+            product=topup_product,
+            product_name=topup_product.name,
+            sku=topup_product.sku,
+            unit_price=Decimal("5.00"),
+            quantity=1,
+            subtotal=Decimal("5.00"),
+        )
+        change_order_status(order_id=ok_order.pk, new_status=Order.Status.PAID, actor=self.admin)
+        self.assertTrue(
+            CustomerNotification.objects.filter(
+                user=self.customer,
+                category=CustomerNotification.Category.TOPUP,
+                level=CustomerNotification.Level.SUCCESS,
+                title__icontains="Recarga entregada",
+            ).exists()
+        )
+
+        bad_order = Order.objects.create(
+            reference="SK-TOPUP-FAIL",
+            user=self.customer,
+            customer="Cliente Fallo",
+            contact_email=self.customer.email,
+            contact_phone="04141234567",
+            player_user_id="FAIL-999",
+            subtotal=Decimal("5.00"),
+            total=Decimal("5.00"),
+            status=Order.Status.PENDING_CONTACT,
+        )
+        OrderLineItem.objects.create(
+            order=bad_order,
+            product=topup_product,
+            product_name=topup_product.name,
+            sku=topup_product.sku,
+            unit_price=Decimal("5.00"),
+            quantity=1,
+            subtotal=Decimal("5.00"),
+        )
+        change_order_status(order_id=bad_order.pk, new_status=Order.Status.PAID, actor=self.admin)
+        self.assertTrue(
+            CustomerNotification.objects.filter(
+                user=self.customer,
+                category=CustomerNotification.Category.TOPUP,
+                level=CustomerNotification.Level.WARNING,
+                title__icontains="verificación",
+            ).exists()
+        )
+
+    def test_admin_notifications_bell_filters_and_preserved_redirect(self):
+        n_order = AdminNotification.objects.create(
+            event_key="p4-adm-order",
+            category=AdminNotification.Category.ORDER,
+            level=AdminNotification.Level.INFO,
+            title="Nuevo pedido Web",
+            message="Revisar comprobante.",
+            target_url="/admin/pedidos/",
+        )
+        n_inv = AdminNotification.objects.create(
+            event_key="p4-adm-inv",
+            category=AdminNotification.Category.INVENTORY,
+            level=AdminNotification.Level.WARNING,
+            title="Stock bajo GPU",
+            message="Quedan 1 unidad.",
+            target_url="/admin/inventario/",
+        )
+        self.client.force_login(self.admin)
+        dash_res = self.client.get(reverse("store_admin:dashboard"))
+        self.assertEqual(dash_res.status_code, 200)
+        self.assertContains(dash_res, "data-notif-toggle")
+        self.assertContains(dash_res, n_order.title)
+
+        filtered = self.client.get(
+            f"{reverse('store_admin:notifications')}?categoria=order&estado=unread"
+        )
+        self.assertEqual(filtered.status_code, 200)
+        filtered_items = list(filtered.context["notifications"])
+        self.assertIn(n_order, filtered_items)
+        self.assertNotIn(n_inv, filtered_items)
+
+        mark_one = self.client.post(
+            reverse("store_admin:notification_read", args=[n_order.pk]),
+            {"estado": "unread", "categoria": "order", "page": "1"},
+        )
+        self.assertEqual(mark_one.status_code, 302)
+        self.assertIn("estado=unread", mark_one["Location"])
+        self.assertIn("categoria=order", mark_one["Location"])
+        self.assertTrue(
+            AdminNotificationRead.objects.filter(
+                notification=n_order, user=self.admin
+            ).exists()
+        )
+
+        # JSON mark-all for topbar bell
+        mark_all_json = self.client.post(
+            reverse("store_admin:notifications_read_all"),
+            data=json.dumps({"all": True}),
+            content_type="application/json",
+            HTTP_ACCEPT="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(mark_all_json.status_code, 200)
+        self.assertEqual(mark_all_json.json()["unread_count"], 0)
+
 
 
 

@@ -1,6 +1,7 @@
 from datetime import timedelta
 from decimal import Decimal
 import re
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
@@ -10,6 +11,7 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Exists, ExpressionWrapper, F, IntegerField, OuterRef, Q, Sum
 from django.db.models.functions import TruncDate, TruncMonth, TruncWeek
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -23,6 +25,7 @@ from ..forms import (
     StoreSettingsForm,
 )
 from ..models import (
+    AdminNotification,
     AdminNotificationRead,
     Category,
     CustomerProfile,
@@ -470,17 +473,50 @@ def admin_search(request):
     })
 
 
+def _notifications_redirect_url(request):
+    params = {}
+    for key in ("estado", "categoria", "page"):
+        value = (request.POST.get(key) or request.GET.get(key) or "").strip()
+        if value:
+            params[key] = value
+    base_url = reverse("store_admin:notifications")
+    if params:
+        return f"{base_url}?{urlencode(params)}"
+    return base_url
+
+
+def _wants_json_response(request):
+    accept = request.headers.get("Accept") or ""
+    return (
+        request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or "application/json" in accept
+    )
+
+
 @admin_roles_required(*ADMIN_ROLES)
 @require_GET
 def admin_notifications(request):
-    from django.core.paginator import Paginator
     reads = AdminNotificationRead.objects.filter(
         notification_id=OuterRef("pk"), user=request.user
     )
-    notifications = visible_admin_notifications(request).annotate(
+    base_notifications = visible_admin_notifications(request).annotate(
         is_read=Exists(reads)
     )
-    unread_count = notifications.filter(is_read=False).count()
+    unread_count = base_notifications.filter(is_read=False).count()
+
+    status_filter = (request.GET.get("estado") or "all").strip().lower()
+    if status_filter not in ("all", "unread"):
+        status_filter = "all"
+    category_filter = (request.GET.get("categoria") or "").strip().lower()
+    if category_filter not in AdminNotification.Category.values:
+        category_filter = ""
+
+    notifications = base_notifications
+    if status_filter == "unread":
+        notifications = notifications.filter(is_read=False)
+    if category_filter:
+        notifications = notifications.filter(category=category_filter)
+
     page_obj = Paginator(notifications, 30).get_page(request.GET.get("page"))
     for notification in page_obj.object_list:
         target_url = notification.target_url
@@ -492,6 +528,10 @@ def admin_notifications(request):
         "notifications": page_obj.object_list,
         "page_obj": page_obj,
         "unread_count": unread_count,
+        "status_filter": status_filter,
+        "category_filter": category_filter,
+        "category_choices": AdminNotification.Category.choices,
+        "filtered_count": page_obj.paginator.count,
     })
 
 
@@ -502,7 +542,14 @@ def mark_admin_notification_read(request, pk):
     AdminNotificationRead.objects.get_or_create(
         notification=notification, user=request.user
     )
-    return redirect("store_admin:notifications")
+    if _wants_json_response(request):
+        unread_count = (
+            visible_admin_notifications(request)
+            .exclude(read_records__user=request.user)
+            .count()
+        )
+        return JsonResponse({"ok": True, "unread_count": unread_count})
+    return redirect(_notifications_redirect_url(request))
 
 
 @admin_roles_required(*ADMIN_ROLES)
@@ -529,7 +576,9 @@ def mark_all_admin_notifications_read(request):
                 ignore_conflicts=True,
                 batch_size=500,
             )
-    return redirect("store_admin:notifications")
+    if _wants_json_response(request):
+        return JsonResponse({"ok": True, "unread_count": 0})
+    return redirect(_notifications_redirect_url(request))
 
 
 @admin_roles_required("orders", "inventory")

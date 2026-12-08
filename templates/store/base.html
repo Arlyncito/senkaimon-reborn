@@ -52,6 +52,53 @@
     </form>
     <div class="header-actions">
       {% if request.user.is_authenticated %}
+      <div
+        class="notif-popover-wrap"
+        data-notif-wrap
+        data-notif-feed-url="{% url 'store:customer_notifications_api' %}"
+        data-notif-mark-all-url="{% url 'store:customer_notifications_mark_read' %}"
+      >
+        <button
+          type="button"
+          class="header-notif-trigger"
+          data-notif-toggle
+          aria-expanded="false"
+          aria-controls="customer-notif-tray"
+          aria-label="Notificaciones"
+        >
+          <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+          <b class="notif-badge" data-notif-badge {% if not customer_unread_notifications_count %}hidden{% endif %}>{{ customer_unread_notifications_count }}</b>
+        </button>
+        <div class="notif-tray" id="customer-notif-tray" data-notif-tray hidden role="region" aria-label="Bandeja de notificaciones">
+          <div class="notif-tray-head">
+            <strong>Notificaciones</strong>
+            <button type="button" class="notif-mark-all-btn" data-notif-mark-all {% if not customer_unread_notifications_count %}hidden{% endif %}>Marcar leídas</button>
+          </div>
+          <div class="notif-tray-list" data-notif-list>
+            {% for item in customer_recent_notifications %}
+            <a
+              class="notif-tray-item {% if not item.is_read %}is-unread{% endif %}"
+              href="{{ item.target_url|default:'/perfil/notificaciones/' }}"
+              data-notif-item="{{ item.pk }}"
+              data-notif-read-url="{% url 'store:customer_notifications_mark_read' %}"
+              data-notif-unread="{% if not item.is_read %}1{% else %}0{% endif %}"
+            >
+              <div class="notif-tray-item-top">
+                <span class="notif-tray-cat">{{ item.get_category_display }}</span>
+                <time>{{ item.created_at|date:"d/m H:i" }}</time>
+              </div>
+              <b>{{ item.title }}</b>
+              <small>{{ item.message }}</small>
+            </a>
+            {% empty %}
+            <p class="notif-tray-empty">No tienes alertas recientes.</p>
+            {% endfor %}
+          </div>
+          <div class="notif-tray-foot">
+            <a href="{% url 'store:profile_notifications' %}">Ver todas en Mi Perfil →</a>
+          </div>
+        </div>
+      </div>
       <button
         type="button"
         class="header-account-pill"
