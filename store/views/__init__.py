@@ -28,12 +28,15 @@ from .admin_catalog import (
     manage_products,
     manage_promotions,
     manage_recharge_games,
+    manage_taxonomy,
+    quick_edit_product,
 )
 from .admin_dashboard import (
     admin_notifications,
     admin_search,
     dashboard,
     manage_admin_roles,
+    manage_coupons,
     manage_customer_tiers,
     manage_reports,
     manage_settings,
@@ -42,7 +45,9 @@ from .admin_dashboard import (
 )
 from .admin_operations import (
     add_order_note,
+    bulk_update_orders,
     customer_detail,
+    customer_profile_detail,
     delete_review,
     manage_customers,
     manage_inventory,
@@ -51,6 +56,7 @@ from .admin_operations import (
     manage_reviews,
     moderate_review,
     order_detail,
+    order_receipt,
     register_order_return,
     retry_topup_fulfillment,
     update_order_status,

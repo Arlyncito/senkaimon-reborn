@@ -1,0 +1,177 @@
+{% extends "store/admin_base.html" %}
+{% block title %}Departamentos y estados · SENKAIMON{% endblock %}
+{% block admin_section_name %}Departamentos y estados{% endblock %}
+{% block admin_page_heading %}Taxonomía del catálogo{% endblock %}
+{% block admin_content %}
+<div class="admin-welcome">
+  <div>
+    <span class="eyebrow">ESTRUCTURA DEL CATÁLOGO</span>
+    <h1>Departamentos y estados</h1>
+    <p>Administra departamentos principales, condiciones físicas de producto y estados de disponibilidad.</p>
+  </div>
+  <a class="button button-quiet" href="{% url 'store_admin:categories' %}">Administrar categorías →</a>
+</div>
+
+<div class="taxonomy-grid">
+  <section class="admin-specification-section">
+    <h2>Departamentos</h2>
+    <p>Agrupan las líneas principales en tienda y menú.</p>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>Departamento / Código</th><th>Orden</th><th>Productos</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <tbody>
+          {% for item in departments %}
+          <tr>
+            <td>
+              <form method="post" class="taxonomy-inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_department">
+                <input type="hidden" name="object_id" value="{{ item.pk }}">
+                <input type="text" name="name" value="{{ item.name }}" maxlength="100" required aria-label="Nombre de departamento">
+                <input type="number" name="position" value="{{ item.position }}" min="0" class="taxonomy-pos-input" aria-label="Orden">
+                <input type="hidden" name="description" value="{{ item.description }}">
+                <input type="checkbox" name="active" {% if item.active %}checked{% endif %} aria-label="Activo">
+                <button type="submit" class="button button-quiet button-sm">Guardar</button>
+              </form>
+              <small>Código: <code>{{ item.code }}</code></small>
+            </td>
+            <td>{{ item.position }}</td>
+            <td>{{ item.product_count }}</td>
+            <td>{% if item.active %}<span class="admin-badge admin-badge--green">Activo</span>{% else %}<span class="admin-badge admin-badge--neutral">Oculto</span>{% endif %}</td>
+            <td class="table-actions">
+              <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="toggle_department">
+                <input type="hidden" name="object_id" value="{{ item.pk }}">
+                <button type="submit">{{ item.active|yesno:"Desactivar,Activar" }}</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <form method="post" enctype="multipart/form-data" class="taxonomy-create-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save_department">
+      <h3>Nuevo departamento</h3>
+      <div class="taxonomy-form-row">
+        {% for field in dept_form %}
+        <div class="admin-field {% if field.field.widget.input_type == 'checkbox' %}admin-checkbox{% endif %}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+      <button type="submit" class="button button-green button-sm">+ Crear departamento</button>
+    </form>
+  </section>
+
+  <section class="admin-specification-section">
+    <h2>Condiciones de producto</h2>
+    <p>Etiquetas de estado físico (Nuevo, Open Box, Certificado, etc.).</p>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>Nombre / Código</th><th>Productos</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <tbody>
+          {% for item in conditions %}
+          <tr>
+            <td>
+              <form method="post" class="taxonomy-inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_condition">
+                <input type="hidden" name="object_id" value="{{ item.pk }}">
+                <input type="text" name="name" value="{{ item.name }}" maxlength="80" required aria-label="Nombre de condición">
+                <input type="number" name="position" value="{{ item.position }}" min="0" class="taxonomy-pos-input" aria-label="Orden">
+                <input type="checkbox" name="active" {% if item.active %}checked{% endif %} aria-label="Activa">
+                <button type="submit" class="button button-quiet button-sm">Guardar</button>
+              </form>
+              <small>Código: <code>{{ item.code }}</code></small>
+            </td>
+            <td>{{ item.product_count }}</td>
+            <td>{% if item.active %}<span class="admin-badge admin-badge--green">Activa</span>{% else %}<span class="admin-badge admin-badge--neutral">Oculta</span>{% endif %}</td>
+            <td class="table-actions">
+              <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="toggle_condition">
+                <input type="hidden" name="object_id" value="{{ item.pk }}">
+                <button type="submit">{{ item.active|yesno:"Desactivar,Activar" }}</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <form method="post" class="taxonomy-create-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save_condition">
+      <h3>Nueva condición</h3>
+      <div class="taxonomy-form-row">
+        {% for field in cond_form %}
+        <div class="admin-field {% if field.field.widget.input_type == 'checkbox' %}admin-checkbox{% endif %}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+      <button type="submit" class="button button-green button-sm">+ Crear condición</button>
+    </form>
+  </section>
+
+  <section class="admin-specification-section">
+    <h2>Estados de disponibilidad</h2>
+    <p>Controlan la disponibilidad visible en catálogo (Disponible, Por encargo, Agotado, etc.).</p>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>Nombre / Código</th><th>Productos</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <tbody>
+          {% for item in availabilities %}
+          <tr>
+            <td>
+              <form method="post" class="taxonomy-inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_availability">
+                <input type="hidden" name="object_id" value="{{ item.pk }}">
+                <input type="text" name="name" value="{{ item.name }}" maxlength="80" required aria-label="Nombre de disponibilidad">
+                <input type="number" name="position" value="{{ item.position }}" min="0" class="taxonomy-pos-input" aria-label="Orden">
+                <input type="checkbox" name="active" {% if item.active %}checked{% endif %} aria-label="Activo">
+                <button type="submit" class="button button-quiet button-sm">Guardar</button>
+              </form>
+              <small>Código: <code>{{ item.code }}</code></small>
+            </td>
+            <td>{{ item.product_count }}</td>
+            <td>{% if item.active %}<span class="admin-badge admin-badge--green">Activo</span>{% else %}<span class="admin-badge admin-badge--neutral">Oculto</span>{% endif %}</td>
+            <td class="table-actions">
+              <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="toggle_availability">
+                <input type="hidden" name="object_id" value="{{ item.pk }}">
+                <button type="submit">{{ item.active|yesno:"Desactivar,Activar" }}</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <form method="post" class="taxonomy-create-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save_availability">
+      <h3>Nuevo estado</h3>
+      <div class="taxonomy-form-row">
+        {% for field in avail_form %}
+        <div class="admin-field {% if field.field.widget.input_type == 'checkbox' %}admin-checkbox{% endif %}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+      <button type="submit" class="button button-green button-sm">+ Crear estado</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

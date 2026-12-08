@@ -1,5 +1,7 @@
 {% extends "store/admin_base.html" %}
 {% block title %}Resumen · SENKAIMON{% endblock %}
+{% block admin_section_name %}Dashboard{% endblock %}
+{% block admin_page_heading %}Centro de operaciones{% endblock %}
 {% block admin_content %}
 <section class="admin-dashboard-hero">
   <div>
@@ -76,16 +78,16 @@
 </div>
 <div class="admin-dashboard-grid">
   {% if sales_total != None %}
-  <section class="admin-box">
-    <div class="admin-box-heading"><div><span class="eyebrow">VENTAS CONFIRMADAS</span><h2>Rendimiento del período</h2></div><span>{{ start|date:"d/m/Y" }} — {{ end|date:"d/m/Y" }}</span></div>
-    <div class="admin-chart-list">
-      {% for row in series %}
-      <div class="admin-chart-row">
-        <span>{{ row.label }}</span>
-        <progress class="admin-meter" max="100" value="{{ row.sales_width }}" aria-label="{{ row.sales }} pesos en {{ row.label }}"></progress>
-        <b class="admin-chart-value">${{ row.sales|floatformat:2 }}</b>
+  <section class="admin-box admin-box-wide">
+    <div class="admin-box-heading">
+      <div><span class="eyebrow">EVOLUCIÓN TEMPORAL</span><h2>Ingresos y pedidos del período</h2></div>
+      <div class="admin-chart-switches" role="group" aria-label="Métrica de tendencia">
+        <button type="button" class="admin-chart-tab is-active" data-trend-metric="sales">Ingresos ($)</button>
+        <button type="button" class="admin-chart-tab" data-trend-metric="orders">Pedidos (#)</button>
       </div>
-      {% empty %}<p class="admin-empty">Sin ventas confirmadas en este período.</p>{% endfor %}
+    </div>
+    <div class="admin-canvas-wrap">
+      <canvas id="admin-chart-trend" width="760" height="250" aria-label="Evolución de ingresos y pedidos"></canvas>
     </div>
   </section>
   {% endif %}
@@ -95,15 +97,15 @@
   </section>
   {% if sales_total != None %}
   <section class="admin-box">
-    <div class="admin-box-heading"><div><span class="eyebrow">POR DEPARTAMENTO</span><h2>Ventas por área</h2></div></div>
-    <div class="admin-chart-list">
-      {% for row in department_sales %}
-      <div class="admin-chart-row">
-        <span>{{ row.label }}</span>
-        <progress class="admin-meter" max="100" value="{{ row.width }}" aria-label="{{ row.total }} pesos en {{ row.label }}"></progress>
-        <b class="admin-chart-value">${{ row.total|floatformat:2 }}</b>
+    <div class="admin-box-heading">
+      <div><span class="eyebrow">DESGLOSE DE VENTAS</span><h2>Rendimiento comercial</h2></div>
+      <div class="admin-chart-switches" role="group" aria-label="Agrupación de ventas">
+        <button type="button" class="admin-chart-tab is-active" data-chart-mode="departments">Departamentos</button>
+        <button type="button" class="admin-chart-tab" data-chart-mode="categories">Categorías</button>
       </div>
-      {% empty %}<p class="admin-empty">Sin ventas para este intervalo.</p>{% endfor %}
+    </div>
+    <div class="admin-canvas-wrap">
+      <canvas id="admin-chart-breakdown" width="560" height="240" aria-label="Rendimiento por departamento y categoría"></canvas>
     </div>
   </section>
   <section class="admin-box">
@@ -111,17 +113,14 @@
     {% for item in top_products %}<div class="admin-row"><div><b>{{ item.product_name }}</b><small>{{ item.sku|default:"SKU histórico no disponible" }}</small></div><strong>{{ item.units }} u.</strong><span>${{ item.sales|floatformat:2 }}</span></div>{% empty %}<p class="admin-empty">Sin pedidos confirmados en este intervalo.</p>{% endfor %}
   </section>
   <section class="admin-box">
-    <div class="admin-box-heading"><div><span class="eyebrow">ESTADOS</span><h2>Solicitudes del período</h2></div></div>
-    <div class="admin-chart-list">
+    <div class="admin-box-heading"><div><span class="eyebrow">ESTADOS</span><h2>Distribución de solicitudes</h2></div><span>{{ period_order_count }} pedidos</span></div>
+    <div class="admin-donut-container" id="admin-chart-statuses">
       {% for row in status_distribution %}
-      <div class="admin-chart-row">
-        <span>{{ row.label }}</span>
-        <progress class="admin-meter" max="100" value="{{ row.width }}" aria-label="{{ row.count }} pedidos en {{ row.label }}"></progress>
-        <b class="admin-chart-value">{{ row.count }}</b>
-      </div>
+      <div class="admin-chart-row"><span>{{ row.label }}</span><b class="admin-chart-value">{{ row.count }}</b></div>
       {% empty %}<p class="admin-empty">Sin solicitudes en este intervalo.</p>{% endfor %}
     </div>
   </section>
+  {{ dashboard_charts|json_script:"admin-dashboard-charts" }}
   {% endif %}
   {% if "inventory" in request.admin_role_keys %}
   <section class="admin-box">

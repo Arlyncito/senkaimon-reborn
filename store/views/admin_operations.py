@@ -1,4 +1,5 @@
 from decimal import Decimal, InvalidOperation
+from urllib.parse import quote, urlencode
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
@@ -21,12 +22,15 @@ from ..forms import (
 )
 from ..models import (
     Category,
+    CustomerProfile,
     Department,
     InventoryMovement,
     Order,
     OrderLineItem,
     Product,
     Review,
+    RewardCoupon,
+    StoreSettings,
 )
 from ..services import (
     ORDER_TRANSITIONS,
@@ -40,6 +44,7 @@ from ..services import (
     verify_review_purchase,
 )
 from .helpers import (
+    admin_next_redirect,
     admin_roles_required,
     csv_export_response,
     csv_value,
@@ -49,6 +54,33 @@ from .helpers import (
     query_without,
     stock_filter_q,
 )
+
+
+def _order_whatsapp_url(order):
+    digits = "".join(ch for ch in (order.contact_phone or "") if ch.isdigit())
+    if not digits:
+        return ""
+    if digits.startswith("0") and len(digits) == 11:
+        digits = "58" + digits[1:]
+    elif not digits.startswith("58") and len(digits) == 10:
+        digits = "58" + digits
+    text = (
+        f"Hola {order.customer or 'cliente'}, te escribimos de SENKAIMON sobre tu pedido "
+        f"{order.reference} (estado: {order.get_status_display()}, total: ${order.total:.2f})."
+    )
+    return f"https://wa.me/{digits}?text={quote(text)}"
+
+
+def _preserved_redirect(request, route_name, keys):
+    params = {}
+    for key in keys:
+        value = (request.POST.get(key) or request.GET.get(key) or "").strip()
+        if value:
+            params[key] = value
+    target = reverse(route_name)
+    if params:
+        return redirect(f"{target}?{urlencode(params)}")
+    return redirect(target)
 
 
 @admin_roles_required("orders")
@@ -64,6 +96,22 @@ def manage_orders(request):
             query.pop("export", None)
             return redirect(f"{reverse('store_admin:orders')}?{query.urlencode()}")
         return _export_orders_csv(orders)
+    all_counts = Order.objects.aggregate(
+        total=Count("pk"),
+        pending=Count("pk", filter=Q(status__in=(
+            Order.Status.PENDING_CONTACT,
+            Order.Status.UNDER_REVIEW,
+            Order.Status.WAITING_CONFIRMATION,
+        ))),
+        paid=Count("pk", filter=Q(status=Order.Status.PAID)),
+        confirmed=Count("pk", filter=Q(status__in=(
+            Order.Status.CONFIRMED,
+            Order.Status.PREPARING,
+            Order.Status.IN_PROCESS,
+        ))),
+        completed=Count("pk", filter=Q(status=Order.Status.COMPLETED)),
+        cancelled=Count("pk", filter=Q(status=Order.Status.CANCELLED)),
+    )
     counts = orders.aggregate(
         total=Count("pk"),
         pending=Count("pk", filter=Q(status__in=(
@@ -87,13 +135,17 @@ def manage_orders(request):
     page_obj = Paginator(
         orders.prefetch_related("lines"), 25
     ).get_page(request.GET.get("page"))
+    for order in page_obj.object_list:
+        order.whatsapp_reply_url = _order_whatsapp_url(order)
     return render(request, "store/manage_orders.html", {
         "orders": page_obj.object_list,
         "page_obj": page_obj,
         "counts": counts,
+        "all_counts": all_counts,
         "popular_products": popular_products,
         "status_choices": Order.Status.choices,
         "selected_status": request.GET.get("status", ""),
+        "selected_group": request.GET.get("grupo", ""),
         "search": request.GET.get("q", "")[:100],
         "date_from": request.GET.get("desde", "")[:10],
         "date_to": request.GET.get("hasta", "")[:10],
@@ -106,6 +158,45 @@ def manage_orders(request):
     })
 
 
+@admin_roles_required("orders")
+@require_POST
+def bulk_update_orders(request):
+    target_status = (request.POST.get("status") or "").strip()
+    note = (request.POST.get("note") or "").strip()[:400]
+    raw_ids = request.POST.getlist("order_ids")
+    if target_status not in Order.Status.values:
+        messages.error(request, "El estado seleccionado para acción masiva no es válido.")
+        return admin_next_redirect(request, "store_admin:orders")
+    if not raw_ids or len(raw_ids) > 100 or any(not str(val).isdigit() for val in raw_ids):
+        messages.error(request, "Selecciona entre 1 y 100 pedidos válidos.")
+        return admin_next_redirect(request, "store_admin:orders")
+
+    order_ids = list(dict.fromkeys(int(val) for val in raw_ids))
+    updated = 0
+    skipped = 0
+    for order_id in order_ids:
+        try:
+            change_order_status(
+                order_id=order_id,
+                new_status=target_status,
+                actor=request.user,
+                note=note or "Actualización masiva desde tabla de pedidos.",
+            )
+            updated += 1
+        except (Order.DoesNotExist, ValidationError):
+            skipped += 1
+
+    if updated:
+        messages.success(
+            request,
+            f"{updated} pedido(s) actualizado(s)."
+            + (f" {skipped} omitido(s) por transición no permitida." if skipped else ""),
+        )
+    else:
+        messages.warning(request, "Ningún pedido seleccionado pudo cambiar al estado elegido.")
+    return admin_next_redirect(request, "store_admin:orders")
+
+
 def _filtered_orders(params, errors=None):
     errors = errors if errors is not None else []
     orders = Order.objects.all()
@@ -116,12 +207,29 @@ def _filtered_orders(params, errors=None):
             | Q(contact_phone__icontains=query) | Q(contact_email__icontains=query)
         )
     status = params.get("status", "")
+    group = params.get("grupo", "")
     if status:
         if status in Order.Status.values:
             orders = orders.filter(status=status)
         else:
             orders = orders.none()
             errors.append("El estado seleccionado no es válido.")
+    elif group == "pending":
+        orders = orders.filter(
+            status__in=(
+                Order.Status.PENDING_CONTACT,
+                Order.Status.UNDER_REVIEW,
+                Order.Status.WAITING_CONFIRMATION,
+            )
+        )
+    elif group == "processing":
+        orders = orders.filter(
+            status__in=(
+                Order.Status.CONFIRMED,
+                Order.Status.PREPARING,
+                Order.Status.IN_PROCESS,
+            )
+        )
     department = params.get("departamento", "")[:60]
     if department:
         if Department.objects.filter(code=department, active=True).exists():
@@ -223,12 +331,33 @@ def order_detail(request, pk):
         entry.previous_status_display = status_labels.get(
             entry.previous_status, entry.previous_status
         )
+    lines_text = ", ".join(f"{line.product_name} x{line.quantity}" for line in order.lines.all())
+    copy_summary = (
+        f"Pedido {order.reference} | Cliente: {order.customer or 'N/A'} | "
+        f"Tel: {order.contact_phone or 'N/A'} | Estado: {order.get_status_display()} | "
+        f"Total: ${order.total:.2f} | Artículos: {lines_text or 'N/A'}"
+    )
     return render(request, "store/order_detail.html", {
         "order": order,
         "status_form": status_form,
         "note_form": OrderInternalNoteForm(),
         "return_form": return_form,
         "status_history": status_history,
+        "whatsapp_reply_url": _order_whatsapp_url(order),
+        "copy_summary": copy_summary,
+    })
+
+
+@admin_roles_required("orders")
+@require_GET
+def order_receipt(request, pk):
+    order = get_object_or_404(
+        Order.objects.select_related("user").prefetch_related("lines__product"),
+        pk=pk,
+    )
+    return render(request, "store/order_receipt.html", {
+        "order": order,
+        "store_config": StoreSettings.current(),
     })
 
 
@@ -336,7 +465,7 @@ def manage_inventory(request):
                 messages.error(request, "; ".join(error.messages))
             else:
                 messages.success(request, "Movimiento registrado y existencias actualizadas.")
-                return redirect("store_admin:inventory")
+                return admin_next_redirect(request, "store_admin:inventory")
         else:
             messages.error(request, "Revisa los campos del movimiento.")
     else:
@@ -560,7 +689,7 @@ def moderate_review(request, pk, status):
         messages.error(request, "; ".join(error.messages))
     else:
         messages.success(request, "Estado actualizado y acción de moderación registrada.")
-    return redirect("store_admin:reviews")
+    return admin_next_redirect(request, "store_admin:reviews")
 
 
 @admin_roles_required("reviews")
@@ -578,50 +707,159 @@ def delete_review(request, pk):
         messages.error(request, "; ".join(error.messages))
     else:
         messages.success(request, "Opinión eliminada; la acción quedó en el historial.")
-    return redirect("store_admin:reviews")
+    return admin_next_redirect(request, "store_admin:reviews")
 
 
 @admin_roles_required("orders")
 @require_GET
 def manage_customers(request):
-    customers = customer_groups()
     search = request.GET.get("q", "").strip()[:100]
+    customer_type = (request.GET.get("tipo") or "all").strip().lower()
+    if customer_type not in ("all", "registered", "guest"):
+        customer_type = "all"
+
+    customers_qs = customer_groups()
     if search:
-        customers = customers.filter(
+        customers_qs = customers_qs.filter(
             Q(name__icontains=search) | Q(email__icontains=search)
             | Q(phone__icontains=search)
         )
+    grouped_rows = list(customers_qs.order_by("-latest_order", "name"))
+
+    profiles_qs = CustomerProfile.objects.filter(
+        user__is_staff=False
+    ).select_related("user", "tier")
+    profile_by_email = {}
+    profile_by_phone = {}
+    all_profiles = list(profiles_qs)
+    for prof in all_profiles:
+        if prof.user.email:
+            profile_by_email[prof.user.email.strip().lower()] = prof
+        compact = "".join(ch for ch in (prof.phone or "") if ch.isdigit())
+        if compact:
+            profile_by_phone[compact] = prof
+
+    matched_profile_ids = set()
+    unified_rows = []
+    for row in grouped_rows:
+        email_key = (row.get("email") or "").strip().lower()
+        phone_key = "".join(ch for ch in (row.get("phone") or "") if ch.isdigit())
+        prof = profile_by_email.get(email_key) or profile_by_phone.get(phone_key)
+        if prof:
+            matched_profile_ids.add(prof.pk)
+        entry = {
+            **row,
+            "is_registered": bool(prof),
+            "profile": prof,
+            "user_id": prof.user_id if prof else None,
+            "tier_name": prof.tier.name if prof and prof.tier_id else "",
+            "senkai_points": prof.senkai_points if prof else 0,
+        }
+        if customer_type == "registered" and not entry["is_registered"]:
+            continue
+        if customer_type == "guest" and entry["is_registered"]:
+            continue
+        unified_rows.append(entry)
+
+    # Append registered customer accounts that have no grouped guest orders yet
+    if customer_type in ("all", "registered"):
+        unmatched_profiles = [p for p in all_profiles if p.pk not in matched_profile_ids]
+        if search:
+            q_lower = search.lower()
+            unmatched_profiles = [
+                p for p in unmatched_profiles
+                if q_lower in p.user.get_full_name().lower()
+                or q_lower in p.user.username.lower()
+                or q_lower in (p.user.email or "").lower()
+                or q_lower in (p.phone or "").lower()
+            ]
+        for prof in unmatched_profiles:
+            order_agg = Order.objects.filter(user=prof.user).aggregate(
+                total_orders=Count("pk"),
+                latest=Sum("pk"),
+            )
+            latest_dt = (
+                Order.objects.filter(user=prof.user)
+                .order_by("-created_at")
+                .values_list("created_at", flat=True)
+                .first()
+            )
+            unified_rows.append({
+                "name": prof.user.get_full_name() or prof.user.get_username(),
+                "email": prof.user.email,
+                "phone": prof.phone,
+                "order_count": order_agg["total_orders"] or prof.completed_orders_count,
+                "confirmed_total": prof.lifetime_spent,
+                "latest_order": latest_dt or prof.updated_at,
+                "first_order_id": None,
+                "is_registered": True,
+                "profile": prof,
+                "user_id": prof.user_id,
+                "tier_name": prof.tier.name if prof.tier_id else "Sin nivel",
+                "senkai_points": prof.senkai_points,
+            })
+
     if request.GET.get("export") == "csv":
         generated_at = timezone.localtime().isoformat(timespec="seconds")
         rows = [
             [
                 generated_at,
-                csv_value(customer["name"]),
-                csv_value(customer["email"]),
-                csv_value(customer["phone"]),
-                customer["order_count"],
-                customer["confirmed_total"] or Decimal("0"),
-                customer["latest_order"].isoformat(),
+                "Cuenta registrada" if c["is_registered"] else "Contacto de pedido",
+                csv_value(c["name"]),
+                csv_value(c["email"]),
+                csv_value(c["phone"]),
+                c["order_count"],
+                c["senkai_points"],
+                c["confirmed_total"] or Decimal("0"),
+                c["latest_order"].isoformat() if c.get("latest_order") else "",
             ]
-            for customer in customers.order_by("-latest_order", "name")
+            for c in unified_rows
         ]
         return csv_export_response(
             "senkaimon-clientes.csv",
             (
-                "Generado el", "Cliente", "Correo", "Teléfono", "Pedidos",
-                "Ventas confirmadas", "Último pedido",
+                "Generado el", "Tipo", "Cliente", "Correo", "Teléfono", "Pedidos",
+                "Senkai Points", "Ventas confirmadas", "Última actividad",
             ),
             rows,
         )
-    page_obj = Paginator(
-        customers.order_by("-latest_order", "name"), 25
-    ).get_page(request.GET.get("page"))
+
+    page_obj = Paginator(unified_rows, 25).get_page(request.GET.get("page"))
     return render(request, "store/manage_customers.html", {
         "customers": page_obj.object_list,
         "page_obj": page_obj,
         "search": search,
+        "selected_type": customer_type,
         "filter_query": query_without(request, "page"),
-        "customer_count": page_obj.paginator.count,
+        "customer_count": len(unified_rows),
+    })
+
+
+@admin_roles_required("orders")
+@require_GET
+def customer_profile_detail(request, user_id):
+    profile = get_object_or_404(
+        CustomerProfile.objects.select_related("user", "tier"),
+        user_id=user_id,
+    )
+    orders = Order.objects.filter(user=profile.user).order_by("-created_at")
+    coupons = RewardCoupon.objects.filter(user=profile.user).order_by("-created_at")[:10]
+    page_obj = Paginator(orders, 25).get_page(request.GET.get("page"))
+    return render(request, "store/customer_detail.html", {
+        "customer": {
+            "name": profile.user.get_full_name() or profile.user.get_username(),
+            "email": profile.user.email,
+            "phone": profile.phone,
+            "order_count": orders.count(),
+            "confirmed_total": profile.lifetime_spent,
+            "senkai_points": profile.senkai_points,
+            "tier": profile.tier,
+            "profile": profile,
+        },
+        "coupons": coupons,
+        "orders": page_obj.object_list,
+        "page_obj": page_obj,
+        "filter_query": "",
     })
 
 

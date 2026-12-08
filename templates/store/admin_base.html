@@ -51,6 +51,10 @@
           <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
           <span>Niveles de clientes</span>
         </a>
+        <a href="{% url 'store_admin:coupons' %}" {% if request.resolver_match.url_name == "coupons" %}aria-current="page"{% endif %}>
+          <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg>
+          <span>Cupones emitidos</span>
+        </a>
       {% endif %}
       {% if "reviews" in request.admin_role_keys %}
         <a href="{% url 'store_admin:reviews' %}" {% if request.resolver_match.url_name == "reviews" %}aria-current="page"{% endif %}>
@@ -65,9 +69,13 @@
         <span>Productos</span>
       </a>
       {% if request.user.is_superuser %}
-        <a href="{% url 'store_admin:categories' %}" {% if request.resolver_match.url_name == "categories" %}aria-current="page"{% endif %}>
+        <a href="{% url 'store_admin:categories' %}" {% if request.resolver_match.url_name == "categories" or request.resolver_match.url_name == "category_create" or request.resolver_match.url_name == "category_edit" %}aria-current="page"{% endif %}>
           <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
           <span>Categorías</span>
+        </a>
+        <a href="{% url 'store_admin:taxonomy' %}" {% if request.resolver_match.url_name == "taxonomy" %}aria-current="page"{% endif %}>
+          <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><path d="M17 13v8"/><path d="M13 17h8"/></svg>
+          <span>Departamentos y estados</span>
         </a>
         <a href="{% url 'store_admin:recharge_games' %}" {% if request.resolver_match.url_name == "recharge_games" or request.resolver_match.url_name == "recharge_game_edit" or request.resolver_match.url_name == "recharge_game_create" %}aria-current="page"{% endif %}>
           <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="6" x2="10" y1="12" y2="12"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="15" x2="15.01" y1="13" y2="13"/><line x1="18" x2="18.01" y1="11" y2="11"/><rect width="20" height="12" x="2" y="6" rx="2"/></svg>
@@ -128,11 +136,21 @@
         <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
         <span>Menú</span>
       </button>
-      <div class="admin-topbar-title"><span class="eyebrow">ESPACIO DE TRABAJO</span><b>Panel de administración</b></div>
+      {% block admin_topbar_header %}
+      <div class="admin-topbar-title">
+        <nav class="admin-breadcrumb" aria-label="Ruta de navegación">
+          <a href="{% url 'store_admin:dashboard' %}">Panel</a>
+          <span aria-hidden="true">/</span>
+          <span>{% block admin_section_name %}{% with uname=request.resolver_match.url_name %}{% if uname == "orders" or uname == "order_detail" or uname == "order_receipt" %}Pedidos{% elif uname == "products" or uname == "product_create" or uname == "product_edit" %}Productos{% elif uname == "inventory" or uname == "inventory_movements" %}Inventario{% elif uname == "customers" or uname == "customer_detail" or uname == "customer_profile_detail" %}Clientes{% elif uname == "reviews" or uname == "review_verify" %}Referencias{% elif uname == "coupons" %}Cupones{% elif uname == "taxonomy" %}Departamentos y estados{% elif uname == "recharge_games" or uname == "recharge_game_edit" or uname == "recharge_game_create" %}Juegos y recargas{% elif uname == "notifications" %}Notificaciones{% elif uname == "reports" %}Reportes{% elif uname == "tiers" %}Niveles de clientes{% elif uname == "settings" %}Ajustes{% else %}Administración{% endif %}{% endwith %}{% endblock %}</span>
+        </nav>
+        <b>{% block admin_page_heading %}Panel de administración{% endblock %}</b>
+      </div>
+      {% endblock %}
       <div class="admin-topbar-tools">
         <form class="admin-global-search" action="{% url 'store_admin:search' %}" method="get" role="search">
           <label class="sr-only" for="admin-global-query">Buscar en administración</label>
-          <input id="admin-global-query" name="q" value="{% if request.resolver_match.url_name == 'search' %}{{ request.GET.q }}{% endif %}" placeholder="Buscar en el panel" minlength="2">
+          <input id="admin-global-query" name="q" value="{% if request.resolver_match.url_name == 'search' %}{{ request.GET.q }}{% endif %}" placeholder="Buscar en el panel ( / )" minlength="2">
+          <kbd class="admin-kbd" aria-hidden="true">/</kbd>
           <button type="submit" aria-label="Buscar">
             <svg class="sr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           </button>
@@ -190,7 +208,7 @@
       </div>
     </header>
     <main class="admin-content" id="admin-main-content" tabindex="-1">
-      {% if messages %}{% for message in messages %}<div class="message {{ message.tags }}" role="{% if 'error' in message.tags or 'warning' in message.tags %}alert{% else %}status{% endif %}"><span class="message-body">{{ message }}</span><button type="button" class="message-close" data-dismiss-message aria-label="Cerrar aviso">×</button></div>{% endfor %}{% endif %}
+      {% if messages %}{% for message in messages %}<div class="message {{ message.tags }}" data-admin-swal-toast data-toast-level="{% if 'error' in message.tags %}error{% elif 'warning' in message.tags %}warning{% elif 'success' in message.tags %}success{% else %}info{% endif %}" role="{% if 'error' in message.tags or 'warning' in message.tags %}alert{% else %}status{% endif %}"><span class="message-body">{{ message }}</span><button type="button" class="message-close" data-dismiss-message aria-label="Cerrar aviso">×</button></div>{% endfor %}{% endif %}
       {% block admin_content %}{% endblock %}
     </main>
   </div>

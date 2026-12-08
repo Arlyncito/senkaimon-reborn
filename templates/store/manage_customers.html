@@ -1,11 +1,95 @@
 {% extends "store/admin_base.html" %}
 {% block title %}Clientes · SENKAIMON{% endblock %}
+{% block admin_section_name %}Clientes{% endblock %}
+{% block admin_page_heading %}Directorio unificado de clientes{% endblock %}
 {% block admin_content %}
-<div class="admin-welcome"><div><span class="eyebrow">CONTACTOS DE PEDIDOS</span><h1>Clientes</h1><p>Perfiles agrupados por correo normalizado o, si no hay correo, por teléfono. No son cuentas registradas.</p></div><div class="admin-form-actions">{% if request.user.is_superuser %}<a class="button button-green" href="{% url 'store_admin:tiers' %}">Cuentas y niveles →</a>{% endif %}<a class="button button-quiet" href="?{% if search %}q={{ search|urlencode }}&{% endif %}export=csv">Descargar CSV</a></div></div>
-<div class="admin-report-meta"><span>{{ customer_count }} contacto(s) identificable(s) con estos filtros</span><span>Los pedidos sin correo ni teléfono no forman un perfil.</span></div>
-<form class="admin-search-form" method="get" role="search"><label class="sr-only" for="customer-query">Buscar clientes</label><input id="customer-query" name="q" value="{{ search }}" placeholder="Nombre, correo o teléfono"><button class="button button-dark">Buscar</button>{% if search %}<a class="button button-quiet" href="{% url 'store_admin:customers' %}">Limpiar</a>{% endif %}</form>
-<div class="table-wrap"><table class="admin-table"><thead><tr><th>Contacto</th><th>Correo</th><th>Teléfono</th><th>Pedidos</th><th>Ventas confirmadas</th><th>Último pedido</th><th></th></tr></thead><tbody>
-{% for customer in customers %}<tr><td><b>{{ customer.name|default:"Cliente sin nombre" }}</b><small>Identificado desde pedidos</small></td><td>{{ customer.email|default:"—" }}</td><td>{{ customer.phone|default:"—" }}</td><td>{{ customer.order_count }}</td><td>${{ customer.confirmed_total|default:0|floatformat:2 }}</td><td>{{ customer.latest_order|date:"d/m/Y H:i" }}</td><td><a href="{% url 'store_admin:customer_detail' customer.first_order_id %}">Ver historial →</a></td></tr>{% empty %}<tr><td colspan="7" class="admin-empty">No se encontraron contactos para esta búsqueda.</td></tr>{% endfor %}
-</tbody></table></div>
-{% if page_obj.paginator.num_pages > 1 %}<nav class="catalog-pagination">{% if page_obj.has_previous %}<a href="?{% if filter_query %}{{ filter_query }}&{% endif %}page={{ page_obj.previous_page_number }}">← Anterior</a>{% endif %}<span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?{% if filter_query %}{{ filter_query }}&{% endif %}page={{ page_obj.next_page_number }}">Siguiente →</a>{% endif %}</nav>{% endif %}
+<div class="admin-welcome">
+  <div>
+    <span class="eyebrow">CUENTAS Y CONTACTOS</span>
+    <h1>Clientes</h1>
+    <p>Directorio unificado de cuentas registradas (con Senkai Points y nivel) y contactos de pedidos invitados.</p>
+  </div>
+  <div class="admin-form-actions">
+    {% if request.user.is_superuser %}<a class="button button-green" href="{% url 'store_admin:tiers' %}">Niveles y puntos →</a>{% endif %}
+    <a class="button button-quiet" href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}export=csv">Descargar CSV</a>
+  </div>
+</div>
+
+<nav class="admin-tabs-bar" aria-label="Filtrar clientes">
+  <a class="admin-tab {% if selected_type == 'all' %}is-active{% endif %}" href="{% url 'store_admin:customers' %}{% if search %}?q={{ search|urlencode }}{% endif %}">Todos</a>
+  <a class="admin-tab {% if selected_type == 'registered' %}is-active{% endif %}" href="?tipo=registered{% if search %}&amp;q={{ search|urlencode }}{% endif %}">Cuentas registradas</a>
+  <a class="admin-tab {% if selected_type == 'guest' %}is-active{% endif %}" href="?tipo=guest{% if search %}&amp;q={{ search|urlencode }}{% endif %}">Solo invitados</a>
+</nav>
+
+<div class="admin-report-meta">
+  <span>{{ customer_count }} cliente(s) con estos filtros</span>
+  <span>Las cuentas muestran nivel Senkai y saldo de puntos en tiempo real.</span>
+</div>
+
+<form class="admin-search-form" method="get" role="search">
+  {% if selected_type != "all" %}<input type="hidden" name="tipo" value="{{ selected_type }}">{% endif %}
+  <label class="sr-only" for="customer-query">Buscar clientes</label>
+  <input id="customer-query" name="q" value="{{ search }}" placeholder="Nombre, correo o teléfono">
+  <button class="button button-dark">Buscar</button>
+  {% if search %}<a class="button button-quiet" href="{% url 'store_admin:customers' %}">Limpiar</a>{% endif %}
+</form>
+
+<div class="table-wrap">
+  <table class="admin-table">
+    <thead>
+      <tr>
+        <th>Cliente</th>
+        <th>Tipo / Nivel</th>
+        <th>Contacto</th>
+        <th>Pedidos</th>
+        <th>Senkai Points</th>
+        <th>Ventas confirmadas</th>
+        <th>Última actividad</th>
+        <th>Historial</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for customer in customers %}
+      <tr>
+        <td>
+          <b>{{ customer.name|default:"Cliente sin nombre" }}</b>
+          <small>{% if customer.is_registered %}@{{ customer.profile.user.get_username }}{% else %}Contacto de pedidos{% endif %}</small>
+        </td>
+        <td>
+          {% if customer.is_registered %}
+            <span class="admin-badge admin-badge--green">Cuenta · {{ customer.tier_name|default:"Base" }}</span>
+          {% else %}
+            <span class="admin-badge admin-badge--neutral">Invitado</span>
+          {% endif %}
+        </td>
+        <td>
+          <span>{{ customer.email|default:"—" }}</span>
+          <small>{{ customer.phone|default:"—" }}</small>
+        </td>
+        <td>{{ customer.order_count }}</td>
+        <td>{% if customer.is_registered %}<b>{{ customer.senkai_points }} PTS</b>{% else %}—{% endif %}</td>
+        <td>${{ customer.confirmed_total|default:0|floatformat:2 }}</td>
+        <td>{{ customer.latest_order|date:"d/m/Y H:i"|default:"—" }}</td>
+        <td class="table-actions">
+          {% if customer.user_id %}
+            <a href="{% url 'store_admin:customer_profile_detail' customer.user_id %}">Perfil →</a>
+          {% elif customer.first_order_id %}
+            <a href="{% url 'store_admin:customer_detail' customer.first_order_id %}">Ver historial →</a>
+          {% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="8" class="admin-empty">No se encontraron clientes para esta búsqueda.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="catalog-pagination">
+  {% if page_obj.has_previous %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">← Anterior</a>{% endif %}
+  <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Siguiente →</a>{% endif %}
+</nav>
+{% endif %}
 {% endblock %}

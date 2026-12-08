@@ -1,0 +1,128 @@
+{% extends "store/admin_base.html" %}
+{% block title %}Cupones emitidos · SENKAIMON{% endblock %}
+{% block admin_section_name %}Cupones{% endblock %}
+{% block admin_page_heading %}Cupones emitidos (RewardCoupon){% endblock %}
+{% block admin_content %}
+<div class="admin-welcome">
+  <div>
+    <span class="eyebrow">PROGRAMA DE FIDELIDAD</span>
+    <h1>Cupones emitidos</h1>
+    <p>Consulta, emite manualmente o expira cupones de descuento de tus clientes.</p>
+  </div>
+  <a class="button button-quiet" href="{% url 'store_admin:tiers' %}">Niveles de clientes →</a>
+</div>
+
+<div class="stat-grid order-stat-grid">
+  <article><span>Total emitidos</span><b>{{ counts.total }}</b><small>Histórico completo</small></article>
+  <article><span>Vigentes</span><b>{{ counts.active }}</b><small>Listos para canje</small></article>
+  <article><span>Canjeados</span><b>{{ counts.used }}</b><small>Aplicados en pedidos</small></article>
+  <article><span>Expirados</span><b>{{ counts.expired }}</b><small>Fuera de vigencia</small></article>
+</div>
+
+<section class="admin-specification-section">
+  <h2>Emitir cupón manual</h2>
+  <p>El cliente recibirá una notificación en su perfil y podrá aplicar el código directo en el carrito o recargas.</p>
+  <form method="post" class="admin-form" data-shortcut-save>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="create">
+    {% for field in create_form %}
+    <div class="admin-field">
+      <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+      {{ field }}
+      {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+    </div>
+    {% endfor %}
+    <div class="admin-form-actions"><button type="submit" class="button button-green">Emitir cupón</button></div>
+  </form>
+</section>
+
+<nav class="admin-tabs-bar" aria-label="Filtrar cupones por estado">
+  <a class="admin-tab {% if selected_state == 'all' %}is-active{% endif %}" href="{% url 'store_admin:coupons' %}">Todos <span>{{ counts.total }}</span></a>
+  <a class="admin-tab {% if selected_state == 'active' %}is-active{% endif %}" href="?estado=active">Vigentes <span>{{ counts.active }}</span></a>
+  <a class="admin-tab {% if selected_state == 'used' %}is-active{% endif %}" href="?estado=used">Usados <span>{{ counts.used }}</span></a>
+  <a class="admin-tab {% if selected_state == 'expired' %}is-active{% endif %}" href="?estado=expired">Expirados <span>{{ counts.expired }}</span></a>
+</nav>
+
+<form class="admin-search admin-search-form" method="get" role="search">
+  {% if selected_state != "all" %}<input type="hidden" name="estado" value="{{ selected_state }}">{% endif %}
+  <label class="sr-only" for="coupon-search">Buscar cupones</label>
+  <input id="coupon-search" name="q" value="{{ search }}" placeholder="Código SK-..., usuario o correo">
+  <button class="button button-dark" type="submit">Buscar</button>
+  {% if search %}<a class="button button-quiet" href="{% url 'store_admin:coupons' %}">Limpiar</a>{% endif %}
+</form>
+
+<div class="table-wrap">
+  <table class="admin-table">
+    <thead>
+      <tr>
+        <th>Código</th>
+        <th>Cliente</th>
+        <th>Descuento</th>
+        <th>Compra mínima</th>
+        <th>Puntos canjeados</th>
+        <th>Estado / Vigencia</th>
+        <th>Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for coupon in coupons %}
+      <tr>
+        <td>
+          <code>{{ coupon.code }}</code>
+          <button type="button" class="admin-inline-copy" data-copy-text="{{ coupon.code }}" data-copy-label="Código">Copiar</button>
+        </td>
+        <td>
+          <b>{{ coupon.user.get_full_name|default:coupon.user.get_username }}</b>
+          <small>{{ coupon.user.email|default:coupon.user.get_username }}</small>
+        </td>
+        <td><strong>−${{ coupon.discount_amount|floatformat:2 }}</strong></td>
+        <td>${{ coupon.min_order_total|floatformat:2 }}</td>
+        <td>{{ coupon.points_cost }} PTS</td>
+        <td>
+          {% if coupon.is_used %}
+            <span class="admin-badge admin-badge--neutral">Canjeado</span>
+            {% if coupon.used_order %}<small><a href="{% url 'store_admin:order_detail' coupon.used_order_id %}">{{ coupon.used_order.reference }}</a></small>{% endif %}
+          {% elif coupon.is_expired_flag %}
+            <span class="admin-badge admin-badge--red">Expirado</span>
+            <small>{{ coupon.expires_at|date:"d/m/Y" }}</small>
+          {% else %}
+            <span class="admin-badge admin-badge--green">Vigente</span>
+            <small>{% if coupon.expires_at %}Hasta {{ coupon.expires_at|date:"d/m/Y" }}{% else %}Sin vencimiento{% endif %}</small>
+          {% endif %}
+        </td>
+        <td class="table-actions">
+          {% if not coupon.is_used %}
+            {% if not coupon.is_expired_flag %}
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="expire">
+              <input type="hidden" name="coupon_id" value="{{ coupon.pk }}">
+              <button type="submit" data-confirm="¿Expirar el cupón {{ coupon.code }} inmediatamente?">Expirar</button>
+            </form>
+            {% endif %}
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="delete">
+              <input type="hidden" name="coupon_id" value="{{ coupon.pk }}">
+              <button type="submit" class="button-danger" data-confirm="¿Eliminar permanentemente el cupón {{ coupon.code }}?">Eliminar</button>
+            </form>
+          {% else %}
+            <small>Usado en pedido</small>
+          {% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="7" class="admin-empty">No hay cupones que coincidan con los filtros.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="catalog-pagination">
+  {% if page_obj.has_previous %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">← Anterior</a>{% endif %}
+  <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Siguiente →</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

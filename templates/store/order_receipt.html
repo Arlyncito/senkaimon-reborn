@@ -1,0 +1,89 @@
+{% extends "store/admin_base.html" %}
+{% block title %}Comprobante {{ order.reference }} · SENKAIMON{% endblock %}
+{% block admin_section_name %}Pedidos{% endblock %}
+{% block admin_page_heading %}Comprobante {{ order.reference }}{% endblock %}
+{% block admin_content %}
+<div class="admin-welcome print-hide">
+  <div>
+    <span class="eyebrow">DOCUMENTO IMPRIMIBLE</span>
+    <h1>Comprobante {{ order.reference }}</h1>
+    <p>Usa «Imprimir / Guardar PDF» para generar copia física o PDF del pedido.</p>
+  </div>
+  <div class="admin-detail-toolbar">
+    <button type="button" class="button button-green" data-print-receipt>Imprimir / Guardar PDF</button>
+    <a class="button button-quiet" href="{% url 'store_admin:order_detail' order.pk %}">← Volver al pedido</a>
+  </div>
+</div>
+
+<article class="receipt-sheet">
+  <header class="receipt-head">
+    <div>
+      <span class="eyebrow">{{ store_config.name|default:"SENKAIMON REBORN" }}</span>
+      <h2>Comprobante de pedido #{{ order.reference }}</h2>
+      <p>Emitido el {{ order.created_at|date:"d/m/Y H:i" }} · Estado: <strong>{{ order.get_status_display }}</strong></p>
+    </div>
+    <div class="receipt-contact">
+      {% if store_config.whatsapp %}<p>WhatsApp: {{ store_config.whatsapp }}</p>{% endif %}
+      {% if store_config.email %}<p>{{ store_config.email }}</p>{% endif %}
+    </div>
+  </header>
+
+  <section class="receipt-meta-grid">
+    <div>
+      <h3>Datos del cliente</h3>
+      <p><b>{{ order.customer|default:"Cliente" }}</b></p>
+      {% if order.national_id %}<p>Cédula: {{ order.national_id }}</p>{% endif %}
+      {% if order.contact_phone %}<p>Teléfono: {{ order.contact_phone }}</p>{% endif %}
+      {% if order.contact_email %}<p>Correo: {{ order.contact_email }}</p>{% endif %}
+    </div>
+    <div>
+      <h3>Entrega / Despacho</h3>
+      {% if order.player_user_id %}
+        <p>Recarga Direct Top-Up</p>
+        <p>UID: <b>{{ order.player_user_id }}</b></p>
+        {% if order.player_zone_id %}<p>Servidor / Zona: {{ order.player_zone_id }}</p>{% endif %}
+        {% if order.provider_tx_id %}<p>TX Proveedor: {{ order.provider_tx_id }}</p>{% endif %}
+      {% else %}
+        <p>Empresa: <b>{{ order.get_shipping_carrier_display|default:"Por definir" }}</b></p>
+        <p>Agencia: {{ order.shipping_agency|default:"No indicada" }}</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <table class="receipt-table">
+    <thead>
+      <tr>
+        <th>Artículo</th>
+        <th>SKU</th>
+        <th>Cant.</th>
+        <th>P. Unitario</th>
+        <th>Subtotal</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for line in order.lines.all %}
+      <tr>
+        <td>
+          <b>{{ line.product_name }}</b>
+          {% for label, value in line.customer_data.items %}
+          <small>{{ label }}: {{ value }}</small>
+          {% endfor %}
+        </td>
+        <td>{{ line.sku|default:"—" }}</td>
+        <td>{{ line.quantity }}</td>
+        <td>${{ line.unit_price|floatformat:2 }}</td>
+        <td>${{ line.subtotal|floatformat:2 }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <footer class="receipt-totals">
+    <div><span>Subtotal</span><b>${{ order.subtotal|floatformat:2 }}</b></div>
+    {% if order.discount_total > 0 %}<div><span>Descuentos</span><b>−${{ order.discount_total|floatformat:2 }}</b></div>{% endif %}
+    {% if order.tier_discount_total > 0 %}<div><span>Beneficio nivel ({{ order.tier_name }})</span><b>−${{ order.tier_discount_total|floatformat:2 }}</b></div>{% endif %}
+    {% if order.coupon_discount > 0 %}<div><span>Cupón ({{ order.coupon_code }})</span><b>−${{ order.coupon_discount|floatformat:2 }}</b></div>{% endif %}
+    <div class="receipt-grand-total"><span>Total pedido</span><strong>${{ order.total|floatformat:2 }}</strong></div>
+  </footer>
+</article>
+{% endblock %}

@@ -1,3 +1,5 @@
+from decimal import Decimal, InvalidOperation
+
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
@@ -12,7 +14,10 @@ from django.views.decorators.http import require_GET, require_POST
 
 from ..access import ADMIN_ROLES
 from ..forms import (
+    AvailabilityStatusForm,
     CategoryForm,
+    DepartmentForm,
+    ProductConditionForm,
     ProductForm,
     ProductImageForm,
     ProductImageFormSet,
@@ -28,12 +33,16 @@ from ..models import (
     InventoryMovement,
     Order,
     Product,
+    ProductCondition,
     ProductImage,
     RechargeGame,
 )
 from ..services import record_inventory_movement
 from .helpers import (
+    admin_next_redirect,
     admin_roles_required,
+    csv_export_response,
+    csv_value,
     get_category_specifications,
     query_without,
     stock_filter_q,
@@ -89,15 +98,29 @@ def category_specification_schema(request, pk):
 @require_GET
 def manage_recharge_games(request):
     query = request.GET.get("q", "").strip()[:100]
+    state = (request.GET.get("estado") or "").strip().lower()
+    featured_only = request.GET.get("destacado") == "1"
     games = RechargeGame.objects.annotate(
         package_count=Count("packages", distinct=True),
         field_count=Count("order_fields", distinct=True),
     )
     if query:
         games = games.filter(Q(name__icontains=query) | Q(description__icontains=query))
+    if state == "active":
+        games = games.filter(active=True)
+    elif state == "inactive":
+        games = games.filter(active=False)
+    if featured_only:
+        games = games.filter(featured=True)
+    games = games.order_by("-featured", "position", "name")
+    page_obj = Paginator(games, 20).get_page(request.GET.get("page"))
     return render(request, "store/manage_recharge_games.html", {
-        "games": games,
+        "games": page_obj.object_list,
+        "page_obj": page_obj,
         "query": query,
+        "selected_state": state,
+        "featured_only": featured_only,
+        "filter_query": query_without(request, "page"),
     })
 
 
@@ -170,7 +193,7 @@ def manage_products(request):
             f"Acción aplicada a {updated_count} producto(s). "
             "Los precios y el inventario no fueron modificados.",
         )
-        return redirect("store_admin:products")
+        return admin_next_redirect(request, "store_admin:products")
 
     products = Product.objects.select_related(
         "category", "department", "condition_status", "availability_status"
@@ -274,6 +297,44 @@ def manage_products(request):
             products = products.none()
             filter_errors.append("El filtro de existencias no es válido.")
 
+    if request.GET.get("export") == "csv":
+        generated_at = timezone.localtime().isoformat(timespec="seconds")
+        rows = [
+            [
+                generated_at,
+                csv_value(item.sku),
+                csv_value(item.name),
+                csv_value(item.department.name),
+                csv_value(item.category.name),
+                csv_value(item.brand),
+                item.price,
+                item.sale_price or "",
+                item.stock_quantity,
+                csv_value(item.availability_status.name),
+                "Publicado" if item.active else "Borrador",
+                "Sí" if item.featured else "No",
+            ]
+            for item in products.order_by(*sort_map[sort_by])
+        ]
+        return csv_export_response(
+            "senkaimon-productos.csv",
+            (
+                "Generado el",
+                "SKU",
+                "Producto",
+                "Departamento",
+                "Categoría",
+                "Marca",
+                "Precio",
+                "Precio oferta",
+                "Stock",
+                "Disponibilidad",
+                "Visibilidad",
+                "Destacado",
+            ),
+            rows,
+        )
+
     page_obj = Paginator(products.order_by(*sort_map[sort_by]), 25).get_page(
         request.GET.get("page")
     )
@@ -297,6 +358,126 @@ def manage_products(request):
         "filter_query": query_without(request, "page"),
         "sort_base_query": query_without(request, "orden", "page"),
         "filter_errors": filter_errors,
+    })
+
+
+@superuser_required
+@require_POST
+def quick_edit_product(request, pk):
+    product = get_object_or_404(Product, pk=pk)
+    raw_price = (request.POST.get("price") or "").strip()
+    raw_sale = (request.POST.get("sale_price") or "").strip()
+    raw_avail = (request.POST.get("availability_status") or "").strip()
+    try:
+        price = Decimal(raw_price)
+        if not price.is_finite() or price <= 0:
+            raise InvalidOperation
+    except InvalidOperation:
+        messages.error(request, "Ingresa un precio válido mayor a 0.")
+        return admin_next_redirect(request, "store_admin:products")
+
+    sale_price = None
+    if raw_sale:
+        try:
+            sale_price = Decimal(raw_sale)
+            if not sale_price.is_finite() or sale_price <= 0:
+                raise InvalidOperation
+        except InvalidOperation:
+            messages.error(request, "El precio de oferta debe ser un número válido.")
+            return admin_next_redirect(request, "store_admin:products")
+
+    if raw_avail and raw_avail.isdigit():
+        avail = AvailabilityStatus.objects.filter(pk=int(raw_avail), active=True).first()
+        if not avail:
+            messages.error(request, "El estado de disponibilidad no es válido.")
+            return admin_next_redirect(request, "store_admin:products")
+        product.availability_status = avail
+
+    product.price = price
+    product.sale_price = sale_price
+    if sale_price is None:
+        product.sale_starts_at = None
+        product.sale_ends_at = None
+    product.active = request.POST.get("active") == "on"
+    product.featured = request.POST.get("featured") == "on"
+    try:
+        product.full_clean()
+        product.save()
+    except ValidationError as exc:
+        err_msg = "; ".join(exc.messages) if hasattr(exc, "messages") else "Revisa los datos del producto."
+        messages.error(request, err_msg)
+    else:
+        messages.success(request, f"«{product.name}» actualizado correctamente.")
+    return admin_next_redirect(request, "store_admin:products")
+
+
+@superuser_required
+def manage_taxonomy(request):
+    dept_form = DepartmentForm(prefix="dept")
+    cond_form = ProductConditionForm(prefix="cond")
+    avail_form = AvailabilityStatusForm(prefix="avail")
+
+    if request.method == "POST":
+        action = (request.POST.get("action") or "").strip()
+        if action == "save_department":
+            obj_id = request.POST.get("object_id")
+            instance = get_object_or_404(Department, pk=obj_id) if obj_id else None
+            form = DepartmentForm(request.POST, request.FILES, instance=instance, prefix="dept" if not instance else None)
+            if form.is_valid():
+                saved = form.save()
+                messages.success(request, f"Departamento «{saved.name}» guardado.")
+                return redirect("store_admin:taxonomy")
+            if not instance:
+                dept_form = form
+            messages.error(request, "Revisa los datos del departamento.")
+        elif action == "toggle_department":
+            dept = get_object_or_404(Department, pk=request.POST.get("object_id"))
+            dept.active = not dept.active
+            dept.save(update_fields=("active",))
+            messages.success(request, f"Departamento «{dept.name}» {'activado' if dept.active else 'desactivado'}.")
+            return redirect("store_admin:taxonomy")
+        elif action == "save_condition":
+            obj_id = request.POST.get("object_id")
+            instance = get_object_or_404(ProductCondition, pk=obj_id) if obj_id else None
+            form = ProductConditionForm(request.POST, instance=instance, prefix="cond" if not instance else None)
+            if form.is_valid():
+                saved = form.save()
+                messages.success(request, f"Condición «{saved.name}» guardada.")
+                return redirect("store_admin:taxonomy")
+            if not instance:
+                cond_form = form
+            messages.error(request, "Revisa los datos de la condición.")
+        elif action == "toggle_condition":
+            cond = get_object_or_404(ProductCondition, pk=request.POST.get("object_id"))
+            cond.active = not cond.active
+            cond.save(update_fields=("active",))
+            messages.success(request, f"Condición «{cond.name}» {'activada' if cond.active else 'desactivada'}.")
+            return redirect("store_admin:taxonomy")
+        elif action == "save_availability":
+            obj_id = request.POST.get("object_id")
+            instance = get_object_or_404(AvailabilityStatus, pk=obj_id) if obj_id else None
+            form = AvailabilityStatusForm(request.POST, instance=instance, prefix="avail" if not instance else None)
+            if form.is_valid():
+                saved = form.save()
+                messages.success(request, f"Estado «{saved.name}» guardado.")
+                return redirect("store_admin:taxonomy")
+            if not instance:
+                avail_form = form
+            messages.error(request, "Revisa los datos del estado de disponibilidad.")
+        elif action == "toggle_availability":
+            avail = get_object_or_404(AvailabilityStatus, pk=request.POST.get("object_id"))
+            avail.active = not avail.active
+            avail.save(update_fields=("active",))
+            messages.success(request, f"Estado «{avail.name}» {'activado' if avail.active else 'desactivado'}.")
+            return redirect("store_admin:taxonomy")
+
+    return render(request, "store/manage_taxonomy.html", {
+        "departments": Department.objects.annotate(product_count=Count("products")).order_by("position", "name"),
+        "conditions": ProductCondition.objects.annotate(product_count=Count("products")).order_by("position", "name"),
+        "availabilities": AvailabilityStatus.objects.annotate(product_count=Count("products")).order_by("position", "name"),
+        "dept_form": dept_form,
+        "cond_form": cond_form,
+        "avail_form": avail_form,
     })
 
 

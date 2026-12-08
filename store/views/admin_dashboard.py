@@ -19,6 +19,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from ..access import ADMIN_ROLES, ensure_admin_groups, user_admin_roles
 from ..forms import (
+    AdminRewardCouponForm,
     AdminRoleAssignmentForm,
     CustomerTierAssignmentForm,
     LoyaltyTierForm,
@@ -28,6 +29,7 @@ from ..models import (
     AdminNotification,
     AdminNotificationRead,
     Category,
+    CustomerNotification,
     CustomerProfile,
     InventoryMovement,
     LoyaltyTier,
@@ -37,10 +39,16 @@ from ..models import (
     Product,
     Review,
     ReviewModerationEvent,
+    RewardCoupon,
     StoreSettings,
     TierAuditEvent,
 )
-from ..services import assign_customer_tier, ensure_default_tiers, get_launch_readiness
+from ..services import (
+    assign_customer_tier,
+    create_customer_notification,
+    ensure_default_tiers,
+    get_launch_readiness,
+)
 from .helpers import (
     CONFIRMED_SALES_STATUSES,
     admin_roles_required,
@@ -191,6 +199,15 @@ def dashboard(request):
             if max_department_sales else 0
         ),
     } for row in department_sales]
+    category_sales = list(
+        OrderLineItem.objects.filter(
+            order__created_at__date__range=(start, end),
+            order__status__in=CONFIRMED_SALES_STATUSES,
+        )
+        .values("product__category__name")
+        .annotate(total=Sum("subtotal"), units=Sum("quantity"))
+        .order_by("-total")[:8]
+    )
     top_products = OrderLineItem.objects.filter(
         order__created_at__date__range=(start, end),
         order__status__in=CONFIRMED_SALES_STATUSES,
@@ -254,6 +271,40 @@ def dashboard(request):
         "customer_account_count": CustomerProfile.objects.count() if request.user.is_superuser else None,
         "whatsapp_configured": bool(StoreSettings.current().whatsapp),
         "launch_readiness": get_launch_readiness() if request.user.is_superuser else None,
+        "dashboard_charts": {
+            "trend": [
+                {
+                    "label": row["label"],
+                    "sales": float(row["sales"] or 0),
+                    "orders": int(row["orders"] or 0),
+                    "movements": int(row["movement_count"] or 0),
+                }
+                for row in series
+            ],
+            "departments": [
+                {
+                    "label": row["label"],
+                    "total": float(row["total"] or 0),
+                }
+                for row in department_sales
+            ] if "orders" in roles else [],
+            "categories": [
+                {
+                    "label": row["product__category__name"] or "Sin categoría",
+                    "total": float(row["total"] or 0),
+                    "units": int(row["units"] or 0),
+                }
+                for row in category_sales
+            ] if "orders" in roles else [],
+            "statuses": [
+                {
+                    "label": row["label"],
+                    "count": int(row["count"] or 0),
+                    "status": row["status"],
+                }
+                for row in statuses
+            ] if "orders" in roles else [],
+        },
     }
     return render(request, "store/admin_dashboard.html", context)
 
@@ -795,4 +846,99 @@ def manage_customer_tiers(request):
         "audit_events": audit_events,
         "search": search,
         "selected_profile": selected_profile,
+    })
+
+
+@superuser_required
+def manage_coupons(request):
+    now = timezone.now()
+    create_form = AdminRewardCouponForm(request.POST if request.method == "POST" and request.POST.get("action") == "create" else None)
+
+    if request.method == "POST":
+        action = (request.POST.get("action") or "").strip()
+        if action == "create":
+            if create_form.is_valid():
+                coupon = create_form.save(commit=False)
+                days = create_form.cleaned_data.get("expires_days") or 60
+                coupon.expires_at = now + timedelta(days=days)
+                coupon.save()
+                create_customer_notification(
+                    user=coupon.user,
+                    event_key=f"admin-coupon:{coupon.pk}",
+                    category=CustomerNotification.Category.REWARDS,
+                    level=CustomerNotification.Level.SUCCESS,
+                    title=f"Cupón {coupon.code} otorgado",
+                    message=f"Recibiste un cupón de ${coupon.discount_amount} OFF válido en compras desde ${coupon.min_order_total}.",
+                    target_url="/perfil/recompensas/",
+                )
+                messages.success(request, f"Cupón {coupon.code} emitido para {coupon.user.get_username()}.")
+                return redirect("store_admin:coupons")
+            messages.error(request, "Revisa los campos del cupón.")
+        elif action == "expire":
+            coupon = get_object_or_404(RewardCoupon, pk=request.POST.get("coupon_id"))
+            if coupon.is_used:
+                messages.warning(request, "Este cupón ya fue utilizado en un pedido.")
+            else:
+                coupon.expires_at = now - timedelta(seconds=1)
+                coupon.save(update_fields=("expires_at",))
+                messages.success(request, f"Cupón {coupon.code} marcado como expirado.")
+            return redirect("store_admin:coupons")
+        elif action == "delete":
+            coupon = get_object_or_404(RewardCoupon, pk=request.POST.get("coupon_id"))
+            if coupon.is_used:
+                messages.error(request, "No se puede eliminar un cupón ya canjeado en un pedido.")
+            else:
+                code = coupon.code
+                coupon.delete()
+                messages.success(request, f"Cupón {code} eliminado.")
+            return redirect("store_admin:coupons")
+
+    state = (request.GET.get("estado") or "all").strip().lower()
+    search = request.GET.get("q", "").strip()[:100]
+    base_qs = RewardCoupon.objects.select_related("user", "used_order").order_by("-created_at")
+    active_q = Q(is_used=False) & (Q(expires_at__isnull=True) | Q(expires_at__gt=now))
+    expired_q = Q(is_used=False, expires_at__lte=now)
+
+    counts = {
+        "total": base_qs.count(),
+        "active": base_qs.filter(active_q).count(),
+        "used": base_qs.filter(is_used=True).count(),
+        "expired": base_qs.filter(expired_q).count(),
+    }
+
+    qs = base_qs
+    if state == "active":
+        qs = qs.filter(active_q)
+    elif state == "used":
+        qs = qs.filter(is_used=True)
+    elif state == "expired":
+        qs = qs.filter(expired_q)
+    else:
+        state = "all"
+
+    if search:
+        qs = qs.filter(
+            Q(code__icontains=search)
+            | Q(user__username__icontains=search)
+            | Q(user__email__icontains=search)
+        )
+
+    page_obj = Paginator(qs, 25).get_page(request.GET.get("page"))
+    for item in page_obj.object_list:
+        item.is_expired_flag = (not item.is_used) and bool(item.expires_at and item.expires_at <= now)
+
+    filter_params = {}
+    if state != "all":
+        filter_params["estado"] = state
+    if search:
+        filter_params["q"] = search
+
+    return render(request, "store/manage_coupons.html", {
+        "coupons": page_obj.object_list,
+        "page_obj": page_obj,
+        "counts": counts,
+        "selected_state": state,
+        "search": search,
+        "create_form": create_form,
+        "filter_query": urlencode(filter_params),
     })

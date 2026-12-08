@@ -1,10 +1,46 @@
 {% extends "store/admin_base.html" %}
 {% block title %}Historial del contacto · SENKAIMON{% endblock %}
+{% block admin_section_name %}Clientes{% endblock %}
+{% block admin_page_heading %}{{ customer.name|default:"Cliente" }}{% endblock %}
 {% block admin_content %}
-<div class="admin-welcome"><div><span class="eyebrow">HISTORIAL DEL CONTACTO</span><h1>{{ customer.name|default:"Cliente sin nombre" }}</h1><p>Los datos se derivan de solicitudes de compra y pueden cambiar entre pedidos.</p></div><a class="button button-quiet" href="{% url 'store_admin:customers' %}">← Volver a clientes</a></div>
-<div class="stat-grid order-stat-grid"><article><span>Correo</span><b class="customer-contact-value">{{ customer.email|default:"—" }}</b><small>Identificador principal cuando existe</small></article><article><span>Teléfono</span><b class="customer-contact-value">{{ customer.phone|default:"—" }}</b><small>Normalizado para agrupar pedidos</small></article><article><span>Pedidos</span><b>{{ customer.order_count }}</b><small>Desde {{ customer.latest_order|date:"d/m/Y" }} el más reciente</small></article><article><span>Ventas confirmadas</span><b>${{ customer.confirmed_total|default:0|floatformat:2 }}</b><small>Los pedidos pendientes y cancelados no cuentan</small></article></div>
-<section class="admin-box"><div class="admin-box-heading"><div><span class="eyebrow">ACTIVIDAD</span><h2>Pedidos asociados</h2></div></div>
-{% for order in orders %}<div class="admin-row customer-order-row"><div><a href="{% url 'store_admin:order_detail' order.pk %}"><b>{{ order.reference }}</b></a><small>{{ order.created_at|date:"d/m/Y H:i" }} · {{ order.customer|default:"Cliente sin nombre" }}</small></div><span class="order-status order-status-{{ order.status }}">{{ order.get_status_display }}</span><strong>${{ order.total|floatformat:2 }}</strong></div>{% empty %}<p class="admin-empty">No se encontraron pedidos para este contacto.</p>{% endfor %}
+<div class="admin-welcome">
+  <div>
+    <span class="eyebrow">{% if customer.profile %}CUENTA REGISTRADA{% else %}HISTORIAL DEL CONTACTO{% endif %}</span>
+    <h1>{{ customer.name|default:"Cliente sin nombre" }}</h1>
+    <p>{% if customer.profile %}Usuario @{{ customer.profile.user.get_username }} · Nivel {{ customer.tier.name|default:"Sin nivel" }}.{% else %}Los datos se derivan de solicitudes de compra y pueden cambiar entre pedidos.{% endif %}</p>
+  </div>
+  <a class="button button-quiet" href="{% url 'store_admin:customers' %}">← Volver a clientes</a>
+</div>
+
+<div class="stat-grid order-stat-grid">
+  <article><span>Correo</span><b class="customer-contact-value">{{ customer.email|default:"—" }}</b><small>Identificador principal</small></article>
+  <article><span>Teléfono</span><b class="customer-contact-value">{{ customer.phone|default:"—" }}</b><small>Contacto WhatsApp</small></article>
+  <article><span>Pedidos</span><b>{{ customer.order_count }}</b><small>{% if customer.latest_order %}Desde {{ customer.latest_order|date:"d/m/Y" }}{% else %}Historial de cuenta{% endif %}</small></article>
+  <article><span>Ventas confirmadas</span><b>${{ customer.confirmed_total|default:0|floatformat:2 }}</b><small>Pedidos pendientes no cuentan</small></article>
+  {% if customer.profile %}<article><span>Senkai Points</span><b>{{ customer.senkai_points }} PTS</b><small>Saldo disponible</small></article>{% endif %}
+</div>
+
+{% if coupons %}
+<section class="admin-box">
+  <div class="admin-box-heading"><div><span class="eyebrow">RECOMPENSAS</span><h2>Cupones recientes de la cuenta</h2></div><a href="{% url 'store_admin:coupons' %}">Administrar cupones →</a></div>
+  {% for coupon in coupons %}
+  <div class="admin-row"><div><b>{{ coupon.code }}</b><small>Descuento ${{ coupon.discount_amount }} · Mínimo ${{ coupon.min_order_total }}</small></div><span>{{ coupon.is_used|yesno:"Usado,Vigente" }}</span></div>
+  {% endfor %}
 </section>
-{% if page_obj.paginator.num_pages > 1 %}<nav class="catalog-pagination">{% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">← Anterior</a>{% endif %}<span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">Siguiente →</a>{% endif %}</nav>{% endif %}
+{% endif %}
+
+<section class="admin-box">
+  <div class="admin-box-heading"><div><span class="eyebrow">ACTIVIDAD</span><h2>Pedidos asociados</h2></div></div>
+  {% for order in orders %}
+  <div class="admin-row customer-order-row"><div><a href="{% url 'store_admin:order_detail' order.pk %}"><b>{{ order.reference }}</b></a><small>{{ order.created_at|date:"d/m/Y H:i" }} · {{ order.customer|default:"Cliente sin nombre" }}</small></div><span class="order-status order-status-{{ order.status }}">{{ order.get_status_display }}</span><strong>${{ order.total|floatformat:2 }}</strong></div>
+  {% empty %}<p class="admin-empty">No se encontraron pedidos para este cliente.</p>{% endfor %}
+</section>
+
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="catalog-pagination">
+  {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">← Anterior</a>{% endif %}
+  <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">Siguiente →</a>{% endif %}
+</nav>
+{% endif %}
 {% endblock %}

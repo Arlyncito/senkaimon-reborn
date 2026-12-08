@@ -1,10 +1,58 @@
 {% extends "store/admin_base.html" %}
 {% block title %}Juegos y recargas · SENKAIMON{% endblock %}
+{% block admin_section_name %}Juegos y recargas{% endblock %}
+{% block admin_page_heading %}Catálogo de recargas UID{% endblock %}
 {% block admin_content %}
-<div class="admin-welcome"><div><span class="eyebrow">CATÁLOGO DIGITAL</span><h1>Juegos y recargas</h1><p>Administra juegos, datos solicitados y paquetes. El precio y las existencias se mantienen en el producto asociado.</p></div><a class="button button-green" href="{% url 'store_admin:recharge_game_create' %}">Agregar juego</a></div>
-<form class="admin-search-form" method="get" role="search"><label class="sr-only" for="game-search">Buscar juegos</label><input id="game-search" name="q" value="{{ query }}" placeholder="Buscar juego"><button class="button button-dark">Buscar</button></form>
-<div class="table-wrap"><table class="admin-table"><thead><tr><th>Juego</th><th>Estado</th><th>Paquetes</th><th>Campos requeridos</th><th>Acción</th></tr></thead><tbody>
-{% for game in games %}<tr><td><strong>{{ game.name }}</strong><small>{{ game.description|truncatechars:90 }}</small></td><td>{{ game.active|yesno:"Disponible,Oculto" }}{% if game.featured %} · Destacado{% endif %}</td><td>{{ game.package_count }}</td><td>{{ game.field_count }}</td><td><a class="button button-quiet" href="{% url 'store_admin:recharge_game_edit' game.pk %}">Editar juego</a></td></tr>
-{% empty %}<tr><td colspan="5"><div class="admin-empty-state">Todavía no hay juegos configurados. Agrega uno para administrar sus campos y paquetes.</div></td></tr>{% endfor %}
+<div class="admin-welcome">
+  <div>
+    <span class="eyebrow">CATÁLOGO DIGITAL</span>
+    <h1>Juegos y recargas</h1>
+    <p>Administra juegos, campos de jugador (UID/Servidor), proveedor y paquetes asociados.</p>
+  </div>
+  <a class="button button-green" href="{% url 'store_admin:recharge_game_create' %}">＋ Agregar juego</a>
+</div>
+
+<form class="admin-search admin-search-form" method="get" role="search">
+  <label class="sr-only" for="game-search">Buscar juegos</label>
+  <input id="game-search" name="q" value="{{ query }}" placeholder="Buscar juego o descripción">
+  <select name="estado" aria-label="Filtrar por visibilidad">
+    <option value="">Todos los estados</option>
+    <option value="active" {% if selected_state == "active" %}selected{% endif %}>Disponibles</option>
+    <option value="inactive" {% if selected_state == "inactive" %}selected{% endif %}>Ocultos</option>
+  </select>
+  <label class="admin-checkbox"><input type="checkbox" name="destacado" value="1" {% if featured_only %}checked{% endif %}><span>Solo destacados</span></label>
+  <button class="button button-dark">Filtrar</button>
+  {% if query or selected_state or featured_only %}<a class="button button-quiet" href="{% url 'store_admin:recharge_games' %}">Limpiar</a>{% endif %}
+</form>
+
+<div class="table-wrap"><table class="admin-table"><thead><tr><th>Juego / Moneda</th><th>Región y Campos UID</th><th>Estado</th><th>Paquetes</th><th>Campos extra</th><th>Acción</th></tr></thead><tbody>
+{% for game in games %}
+<tr>
+  <td>
+    <strong>{{ game.name }}</strong>
+    <small>{{ game.currency_name }} · {{ game.description|truncatechars:70 }}</small>
+  </td>
+  <td>
+    <small>{{ game.region_label }} · ID: {{ game.user_id_label }}{% if game.requires_zone_id %} · +{{ game.zone_id_label }}{% endif %}{% if game.requires_server %} · +Servidor{% endif %}</small>
+  </td>
+  <td>
+    {% if game.active %}<span class="admin-badge admin-badge--green">Disponible</span>{% else %}<span class="admin-badge admin-badge--neutral">Oculto</span>{% endif %}
+    {% if game.featured %}<span class="admin-badge admin-badge--amber">Destacado</span>{% endif %}
+  </td>
+  <td>{{ game.package_count }}</td>
+  <td>{{ game.field_count }}</td>
+  <td class="table-actions"><a class="button button-quiet button-sm" href="{% url 'store_admin:recharge_game_edit' game.pk %}">Editar juego</a></td>
+</tr>
+{% empty %}
+<tr><td colspan="6"><div class="admin-empty-state">No se encontraron juegos con estos filtros.</div></td></tr>
+{% endfor %}
 </tbody></table></div>
+
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="catalog-pagination">
+  {% if page_obj.has_previous %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">← Anterior</a>{% endif %}
+  <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Siguiente →</a>{% endif %}
+</nav>
+{% endif %}
 {% endblock %}

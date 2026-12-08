@@ -1,5 +1,7 @@
 {% extends "store/admin_base.html" %}
 {% block title %}Productos · SENKAIMON{% endblock %}
+{% block admin_section_name %}Productos{% endblock %}
+{% block admin_page_heading %}Catálogo de productos{% endblock %}
 {% block admin_content %}
 <div class="admin-welcome">
   <div>
@@ -7,13 +9,16 @@
     <h1>Productos</h1>
     <p>Consulta, ordena y administra el catálogo sin alterar pedidos históricos.</p>
   </div>
-  {% if request.user.is_superuser %}<a class="button button-green" href="{% url 'store_admin:product_create' %}">＋ Agregar producto</a>{% endif %}
+  <div class="admin-detail-toolbar">
+    <a class="button button-quiet" href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}export=csv">Descargar CSV</a>
+    {% if request.user.is_superuser %}<a class="button button-green" href="{% url 'store_admin:product_create' %}">＋ Agregar producto</a>{% endif %}
+  </div>
 </div>
 
 <form class="admin-search product-filters" method="get">
   <label class="product-search-field">Buscar<input name="q" value="{{ search }}" placeholder="Nombre, SKU o marca"></label>
-  <label>Departamento<select name="departamento"><option value="">Todos</option>{% for item in departments %}<option value="{{ item.code }}" {% if item.code == selected_department %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
-  <label>Categoría<select name="categoria"><option value="">Todas</option>{% for item in categories %}<option value="{{ item.pk }}" {% if item.pk|stringformat:"s" == selected_category %}selected{% endif %}>{{ item.department.name }} · {% if item.parent %}{{ item.parent.name }} / {% endif %}{{ item.name }}</option>{% endfor %}</select></label>
+  <label>Departamento<select name="departamento" data-cascade-department><option value="">Todos</option>{% for item in departments %}<option value="{{ item.code }}" {% if item.code == selected_department %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+  <label>Categoría<select name="categoria" data-cascade-category><option value="">Todas</option>{% for item in categories %}<option value="{{ item.pk }}" data-department="{{ item.department.code }}" {% if item.pk|stringformat:"s" == selected_category %}selected{% endif %}>{{ item.department.name }} · {% if item.parent %}{{ item.parent.name }} / {% endif %}{{ item.name }}</option>{% endfor %}</select></label>
   <label>Marca<input name="marca" value="{{ selected_brand }}" placeholder="Marca exacta"></label>
   <label>Disponibilidad<select name="disponibilidad"><option value="">Todas</option>{% for item in availability_statuses %}<option value="{{ item.code }}" {% if item.code == selected_availability %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
   <label>Visibilidad<select name="visibilidad"><option value="">Todas</option><option value="published" {% if selected_visibility == "published" %}selected{% endif %}>Publicados</option><option value="draft" {% if selected_visibility == "draft" %}selected{% endif %}>Borradores</option></select></label>
@@ -45,6 +50,7 @@
 {% if request.user.is_superuser %}
 <form class="bulk-product-form" method="post" id="bulk-products">
   {% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
   <div class="bulk-product-controls">
     <label>Acción para seleccionados<select name="action" required><option value="">Elige una acción</option><option value="publish">Publicar</option><option value="unpublish">Despublicar</option><option value="archive">Archivar</option></select></label>
     <button class="button button-dark" data-bulk-action>Aplicar acción</button>
@@ -67,15 +73,11 @@
   {% if request.user.is_superuser %}<td><input type="checkbox" name="product_ids" value="{{ product.pk }}" aria-label="Seleccionar {{ product.name }}" data-product-select form="bulk-products"></td>{% endif %}
   <td>
     <div class="admin-product-cell">
-      {% with thumb=product.primary_image %}
-        {% if thumb and thumb.image %}
-          <img class="admin-product-thumb" src="{{ thumb.image.url }}" alt="" width="44" height="44" loading="lazy">
-        {% elif product.image %}
-          <img class="admin-product-thumb" src="{{ product.image.url }}" alt="" width="44" height="44" loading="lazy">
-        {% else %}
-          <span class="admin-product-thumb-placeholder" aria-hidden="true">IMG</span>
-        {% endif %}
-      {% endwith %}
+      {% if product.gallery_cover %}
+        <img class="admin-product-thumb" src="{{ product.gallery_cover }}" alt="" width="44" height="44" loading="lazy">
+      {% else %}
+        <span class="admin-product-thumb-placeholder" aria-hidden="true">IMG</span>
+      {% endif %}
       <div>
         <b>{{ product.name }}</b>
         <small>{{ product.sku }} · {{ product.category.name }}</small>
@@ -115,14 +117,63 @@
   </td>
   <td class="table-actions">
     {% if request.user.is_superuser %}
+      <button
+        type="button"
+        class="admin-action-btn"
+        data-quick-edit-product
+        data-quick-edit-url="{% url 'store_admin:product_quick_edit' product.pk %}"
+        data-product-name="{{ product.name }}"
+        data-product-price="{{ product.price|stringformat:'s' }}"
+        data-product-sale-price="{% if product.sale_price %}{{ product.sale_price|stringformat:'s' }}{% endif %}"
+        data-product-availability="{{ product.availability_status_id }}"
+        data-product-active="{% if product.active %}1{% else %}0{% endif %}"
+        data-product-featured="{% if product.featured %}1{% else %}0{% endif %}"
+      >Rápido</button>
       <a class="admin-action-link" href="{% url 'store_admin:product_edit' product.pk %}">Editar</a>
       <a class="admin-action-link" href="{% url 'store_admin:promotions' %}?producto={{ product.pk }}">Oferta</a>
       <form method="post" action="{% url 'store_admin:product_duplicate' product.pk %}">{% csrf_token %}<button type="submit">Duplicar</button></form>
-      <form method="post" action="{% url 'store_admin:product_delete' product.pk %}">{% csrf_token %}<button type="submit" data-confirm="¿Eliminar este producto? Si tiene historial, se archivará.">Archivar</button></form>
+      <form method="post" action="{% url 'store_admin:product_delete' product.pk %}">{% csrf_token %}<button type="submit" class="button-danger" data-confirm="¿Eliminar este producto? Si tiene historial, se archivará.">Archivar</button></form>
     {% else %}Consulta{% endif %}
   </td>
 </tr>{% empty %}<tr><td colspan="{% if request.user.is_superuser %}8{% else %}7{% endif %}" class="admin-empty">No hay productos que coincidan con estos filtros.</td></tr>{% endfor %}
 </tbody></table></div>
 
 {% if page_obj.paginator.num_pages > 1 %}<nav class="catalog-pagination">{% if page_obj.has_previous %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">← Anterior</a>{% endif %}<span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Siguiente →</a>{% endif %}</nav>{% endif %}
+
+{% if request.user.is_superuser %}
+<dialog class="admin-modal" id="product-quick-edit-dialog" aria-labelledby="quick-edit-title">
+  <form method="post" id="product-quick-edit-form" class="admin-modal-form">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <div class="admin-modal-head">
+      <div>
+        <span class="eyebrow">EDICIÓN RÁPIDA</span>
+        <h2 id="quick-edit-title" data-quick-product-name>Producto</h2>
+      </div>
+      <button type="button" class="admin-modal-close" data-close-dialog aria-label="Cerrar">×</button>
+    </div>
+    <div class="admin-modal-fields">
+      <label class="admin-field">Precio base (USD)
+        <input type="number" name="price" step="0.01" min="0.01" required>
+      </label>
+      <label class="admin-field">Precio oferta (opcional)
+        <input type="number" name="sale_price" step="0.01" min="0.01" placeholder="Vacío para sin oferta">
+      </label>
+      <label class="admin-field">Disponibilidad
+        <select name="availability_status">
+          {% for status in availability_statuses %}
+          <option value="{{ status.pk }}">{{ status.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="admin-checkbox"><input type="checkbox" name="active"><span>Publicado en tienda</span></label>
+      <label class="admin-checkbox"><input type="checkbox" name="featured"><span>Destacado en portada</span></label>
+    </div>
+    <div class="admin-modal-actions">
+      <button type="button" class="button button-quiet" data-close-dialog>Cancelar</button>
+      <button type="submit" class="button button-green">Guardar cambios</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
 {% endblock %}

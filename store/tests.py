@@ -4244,6 +4244,239 @@ class Phase4NotificationsTests(TestCase):
         self.assertEqual(mark_all_json.json()["unread_count"], 0)
 
 
+class Phase5AdminPanelTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.admin = User.objects.create_superuser(
+            username="p5_admin",
+            email="p5_admin@example.com",
+            password="StrongPassword123!",
+        )
+        self.customer = User.objects.create_user(
+            username="p5_customer",
+            email="p5_customer@example.com",
+            password="StrongPassword123!",
+            first_name="Carlos",
+        )
+        CustomerProfile.objects.create(
+            user=self.customer,
+            phone="04141230000",
+            senkai_points=250,
+        )
+        self.dept = Department.objects.get(code=Department.COMPONENTS)
+        self.cat = Category.objects.get(name="Procesadores", department=self.dept)
+        self.cond = ProductCondition.objects.get(code="new")
+        self.avail = AvailabilityStatus.objects.get(code="available")
+        self.product = Product.objects.create(
+            sku="P5-CPU-01",
+            name="Ryzen 7 Phase 5",
+            department=self.dept,
+            category=self.cat,
+            condition_status=self.cond,
+            availability_status=self.avail,
+            price=Decimal("300.00"),
+            inventory_mode=Product.InventoryMode.PHYSICAL,
+            stock_quantity=10,
+            stock_minimum=2,
+            active=True,
+        )
+
+    def test_dashboard_charts_json_script_and_shell_breadcrumbs(self):
+        Order.objects.create(
+            reference="SK-P5-CHART",
+            user=self.customer,
+            customer="Carlos",
+            contact_email="p5_customer@example.com",
+            contact_phone="04141230000",
+            subtotal=Decimal("300.00"),
+            total=Decimal("300.00"),
+            status=Order.Status.PAID,
+        )
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse("store_admin:dashboard"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'id="admin-dashboard-charts"')
+        self.assertContains(res, "admin-chart-trend")
+        self.assertContains(res, "admin-chart-statuses")
+        self.assertContains(res, "admin-breadcrumb")
+
+    def test_orders_bulk_actions_whatsapp_copy_and_receipt(self):
+        o1 = Order.objects.create(
+            reference="SK-P5-O1",
+            user=self.customer,
+            customer="Carlos",
+            contact_email="p5_customer@example.com",
+            contact_phone="04141230000",
+            subtotal=Decimal("50.00"),
+            total=Decimal("50.00"),
+            status=Order.Status.PENDING_CONTACT,
+        )
+        o2 = Order.objects.create(
+            reference="SK-P5-O2",
+            customer="Finalizado",
+            contact_phone="04149998877",
+            subtotal=Decimal("20.00"),
+            total=Decimal("20.00"),
+            status=Order.Status.COMPLETED,
+        )
+        self.client.force_login(self.admin)
+
+        tab_res = self.client.get(f"{reverse('store_admin:orders')}?grupo=pending")
+        self.assertEqual(tab_res.status_code, 200)
+        self.assertIn(o1, list(tab_res.context["orders"]))
+        self.assertNotIn(o2, list(tab_res.context["orders"]))
+
+        # Bulk update: o1 succeeds (PENDING_CONTACT -> CONFIRMED), o2 skipped (COMPLETED -> CONFIRMED invalid)
+        bulk = self.client.post(
+            reverse("store_admin:orders_bulk"),
+            {
+                "order_ids": [o1.pk, o2.pk],
+                "status": Order.Status.CONFIRMED,
+                "note": "Confirmado en lote",
+                "next": "/admin/pedidos/?grupo=pending",
+            },
+        )
+        self.assertRedirects(bulk, "/admin/pedidos/?grupo=pending")
+        o1.refresh_from_db()
+        o2.refresh_from_db()
+        self.assertEqual(o1.status, Order.Status.CONFIRMED)
+        self.assertEqual(o2.status, Order.Status.COMPLETED)
+
+        detail = self.client.get(reverse("store_admin:order_detail", args=[o1.pk]))
+        self.assertContains(detail, "https://wa.me/584141230000")
+        self.assertContains(detail, "data-copy-text")
+        self.assertContains(detail, reverse("store_admin:order_receipt", args=[o1.pk]))
+
+        receipt = self.client.get(reverse("store_admin:order_receipt", args=[o1.pk]))
+        self.assertEqual(receipt.status_code, 200)
+        self.assertContains(receipt, "data-print-receipt")
+        self.assertContains(receipt, o1.reference)
+
+    def test_products_csv_quick_edit_and_reviews_next_redirect(self):
+        self.client.force_login(self.admin)
+
+        csv_res = self.client.get(f"{reverse('store_admin:products')}?export=csv")
+        self.assertEqual(csv_res.status_code, 200)
+        self.assertEqual(csv_res["Content-Type"], "text/csv; charset=utf-8")
+        self.assertIn("P5-CPU-01", csv_res.content.decode("utf-8"))
+
+        qe_res = self.client.post(
+            reverse("store_admin:product_quick_edit", args=[self.product.pk]),
+            {
+                "price": "320.00",
+                "sale_price": "289.00",
+                "availability_status": self.avail.pk,
+                "active": "on",
+                "featured": "on",
+                "next": "/admin/productos/?orden=price_asc",
+            },
+        )
+        self.assertRedirects(qe_res, "/admin/productos/?orden=price_asc")
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.price, Decimal("320.00"))
+        self.assertEqual(self.product.sale_price, Decimal("289.00"))
+        self.assertTrue(self.product.featured)
+
+        review = Review.objects.create(
+            name="Buyer",
+            product=self.product,
+            rating=3,
+            body="Regular review",
+            status=Review.Status.PENDING,
+        )
+        mod_res = self.client.post(
+            reverse("store_admin:review_moderate", args=[review.pk, "rejected"]),
+            {
+                "note": "Lenguaje impropio",
+                "next": "/admin/referencias/?status=pending",
+            },
+        )
+        self.assertRedirects(mod_res, "/admin/referencias/?status=pending")
+        review.refresh_from_db()
+        self.assertEqual(review.status, Review.Status.REJECTED)
+        self.assertEqual(
+            ReviewModerationEvent.objects.filter(review=review, note="Lenguaje impropio").count(),
+            1,
+        )
+
+    def test_recharge_game_exposes_uid_fields_and_filters(self):
+        game = RechargeGame.objects.create(
+            name="Genshin Phase 5",
+            currency_name="Cristales",
+            region_label="América / Europa",
+            user_id_label="UID",
+            zone_id_label="Servidor",
+            requires_server=True,
+            server_options=["América", "Europa"],
+            active=True,
+            featured=True,
+        )
+        self.client.force_login(self.admin)
+        list_res = self.client.get(
+            f"{reverse('store_admin:recharge_games')}?estado=active&destacado=1"
+        )
+        self.assertEqual(list_res.status_code, 200)
+        self.assertContains(list_res, "Genshin Phase 5")
+
+        edit_res = self.client.get(reverse("store_admin:recharge_game_edit", args=[game.pk]))
+        self.assertEqual(edit_res.status_code, 200)
+        self.assertContains(edit_res, 'name="currency_name"')
+        self.assertContains(edit_res, 'name="server_options"')
+        self.assertContains(edit_res, 'data-remove-formset-row')
+
+    def test_coupons_taxonomy_and_unified_customers_views(self):
+        self.client.force_login(self.admin)
+
+        # Coupons: create + expire + delete
+        coupon_create = self.client.post(
+            reverse("store_admin:coupons"),
+            {
+                "action": "create",
+                "user": self.customer.pk,
+                "code": "SK-ADMIN5",
+                "discount_amount": "10.00",
+                "min_order_total": "30.00",
+                "expires_days": "30",
+            },
+        )
+        self.assertRedirects(coupon_create, reverse("store_admin:coupons"))
+        coupon = RewardCoupon.objects.get(code="SK-ADMIN5")
+        self.assertTrue(
+            CustomerNotification.objects.filter(
+                user=self.customer, title__icontains="SK-ADMIN5"
+            ).exists()
+        )
+        self.assertEqual(
+            self.client.get(f"{reverse('store_admin:coupons')}?estado=active").status_code,
+            200,
+        )
+
+        # Taxonomy: create condition + toggle availability
+        tax_res = self.client.post(
+            reverse("store_admin:taxonomy"),
+            {
+                "action": "save_condition",
+                "cond-name": "Sellado de fábrica",
+                "cond-position": "9",
+                "cond-active": "on",
+            },
+        )
+        self.assertRedirects(tax_res, reverse("store_admin:taxonomy"))
+        self.assertTrue(ProductCondition.objects.filter(name="Sellado de fábrica").exists())
+
+        # Unified customers: shows registered non-staff profile with 0 orders + profile detail
+        cust_res = self.client.get(f"{reverse('store_admin:customers')}?tipo=registered")
+        self.assertEqual(cust_res.status_code, 200)
+        self.assertContains(cust_res, "250 PTS")
+
+        prof_res = self.client.get(
+            reverse("store_admin:customer_profile_detail", args=[self.customer.pk])
+        )
+        self.assertEqual(prof_res.status_code, 200)
+        self.assertContains(prof_res, "SK-ADMIN5")
+
+
+
 
 
 

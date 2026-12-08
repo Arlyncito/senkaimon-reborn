@@ -20,6 +20,7 @@ from .models import (
     ProductImage,
     ProductCondition,
     Review,
+    RewardCoupon,
     SavedGameAccount,
     StoreSettings,
     InventoryMovement,
@@ -337,13 +338,59 @@ class RechargeGameForm(forms.ModelForm):
     class Meta:
         model = RechargeGame
         fields = (
-            "name", "description", "instructions", "image",
-            "active", "featured", "position",
+            "name",
+            "slug",
+            "description",
+            "instructions",
+            "image",
+            "currency_name",
+            "region_label",
+            "user_id_label",
+            "zone_id_label",
+            "requires_zone_id",
+            "requires_server",
+            "server_options",
+            "active",
+            "featured",
+            "position",
         )
         widgets = {
+            "slug": forms.TextInput(attrs={"placeholder": "Opcional (se genera automático)"}),
             "description": forms.Textarea(attrs={"rows": 3}),
             "instructions": forms.Textarea(attrs={"rows": 4}),
+            "server_options": forms.Textarea(
+                attrs={"rows": 2, "placeholder": '["América", "Europa", "Asia"]'}
+            ),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for fname in ("user_id_label", "zone_id_label", "currency_name", "region_label"):
+            self.fields[fname].required = False
+
+    def clean_user_id_label(self):
+        return (self.cleaned_data.get("user_id_label") or "").strip() or "Player ID"
+
+    def clean_zone_id_label(self):
+        return (self.cleaned_data.get("zone_id_label") or "").strip() or "Zone ID"
+
+    def clean_currency_name(self):
+        return (self.cleaned_data.get("currency_name") or "").strip() or "Diamantes"
+
+    def clean_region_label(self):
+        return (self.cleaned_data.get("region_label") or "").strip() or "Global"
+
+    def clean_server_options(self):
+        value = self.cleaned_data.get("server_options")
+        if value in (None, ""):
+            return []
+        if not isinstance(value, list) or not all(
+            isinstance(opt, str) and opt.strip() for opt in value
+        ):
+            raise forms.ValidationError(
+                'Ingresa una lista JSON válida de servidores, por ejemplo ["América", "Europa"].'
+            )
+        return [opt.strip() for opt in value]
 
     def clean_image(self):
         image = self.cleaned_data.get("image")
@@ -391,13 +438,25 @@ class RechargeGameFieldForm(forms.ModelForm):
 class RechargePackageForm(forms.ModelForm):
     class Meta:
         model = RechargePackage
-        fields = ("product", "amount", "description", "active", "position")
+        fields = (
+            "product",
+            "amount",
+            "bonus_amount",
+            "description",
+            "provider_code",
+            "provider_sku",
+            "active",
+            "position",
+        )
         widgets = {
             "amount": forms.TextInput(attrs={"placeholder": "Ej.: 100 diamantes"}),
+            "bonus_amount": forms.TextInput(attrs={"placeholder": "Ej.: +10 bono"}),
+            "provider_sku": forms.TextInput(attrs={"placeholder": "Ej.: MLBB-100"}),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["provider_code"].required = False
         products = Product.objects.filter(
             department__code=Department.DIGITAL
         ).select_related("department", "category")
@@ -407,6 +466,9 @@ class RechargePackageForm(forms.ModelForm):
                 | Q(pk=self.instance.product_id)
             ).select_related("department", "category")
         self.fields["product"].queryset = products.order_by("name")
+
+    def clean_provider_code(self):
+        return (self.cleaned_data.get("provider_code") or "").strip() or "mock"
 
     def clean(self):
         cleaned = super().clean()
@@ -1093,3 +1155,49 @@ class CustomerTierAssignmentForm(forms.Form):
         if cleaned.get("manual_override") and not cleaned.get("tier"):
             self.add_error("tier", "Selecciona un nivel cuando actives el ajuste manual.")
         return cleaned
+
+
+class ProductConditionForm(forms.ModelForm):
+    class Meta:
+        model = ProductCondition
+        fields = ("name", "position", "active")
+
+
+class AvailabilityStatusForm(forms.ModelForm):
+    class Meta:
+        model = AvailabilityStatus
+        fields = ("name", "position", "active")
+
+
+class AdminRewardCouponForm(forms.ModelForm):
+    expires_days = forms.IntegerField(
+        label="Vigencia (días)",
+        min_value=1,
+        max_value=365,
+        initial=60,
+        required=False,
+    )
+
+    class Meta:
+        model = RewardCoupon
+        fields = ("user", "code", "discount_amount", "min_order_total", "points_cost")
+        widgets = {
+            "code": forms.TextInput(attrs={"placeholder": "Opcional (ej. SK-VIP20)"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["code"].required = False
+        self.fields["points_cost"].required = False
+        self.fields["points_cost"].initial = 0
+        self.fields["user"].queryset = get_user_model().objects.filter(is_active=True).order_by("username")
+
+    def clean_code(self):
+        raw = (self.cleaned_data.get("code") or "").strip().upper()
+        if not raw:
+            import uuid
+            return f"SK-{uuid.uuid4().hex[:8].upper()}"
+        return raw
+
+    def clean_points_cost(self):
+        return self.cleaned_data.get("points_cost") or 0

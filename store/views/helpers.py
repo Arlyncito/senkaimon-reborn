@@ -7,6 +7,8 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Case, CharField, Count, ExpressionWrapper, F, Max, Min, Prefetch, Q, Sum, Value, When
 from django.db.models.functions import Concat, Lower, Replace, Trim
 from django.http import HttpResponse
+from django.shortcuts import redirect
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
@@ -359,3 +361,10 @@ def visible_admin_notifications(request):
     if "reviews" in roles:
         categories.append(AdminNotification.Category.REVIEW)
     return AdminNotification.objects.filter(category__in=categories)
+
+
+def admin_next_redirect(request, fallback_route, **fallback_kwargs):
+    next_url = (request.POST.get("next") or request.GET.get("next") or "").strip()
+    if next_url.startswith("/admin/") and not next_url.startswith("//"):
+        return redirect(next_url)
+    return redirect(reverse(fallback_route, kwargs=fallback_kwargs or None))
